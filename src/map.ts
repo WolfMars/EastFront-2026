@@ -229,11 +229,11 @@ const BOARD_ROWS = [
     { r:  12, qStart: -21, codes: '...fmm.......................' }, // Carpathian foothills (extended for AGS)
     { r:  13, qStart: -21, codes: '...fmm.......................' }, // Romania / Black Sea west
     { r:  14, qStart: -21, codes: '.....m.........w.........w...' }, // Mariupol / Taganrog bay / Caspian
-    { r:  15, qStart: -21, codes: '.....m......www.......wwww...' }, // Odessa coast / Sea of Azov
-    { r:  16, qStart: -21, codes: '........ww..ww.......wwwww...' }, // Karkinit gulf / Perekop / Sea of Azov
+    { r:  15, qStart: -21, codes: '.....m...xw.www.......xwww...' }, // Odessa coast / Sea of Azov
+    { r:  16, qStart: -21, codes: '.......wwww.ww.......xwwww...' }, // Karkinit gulf / Perekop / Sea of Azov
     { r:  17, qStart: -21, codes: '......xww.m...m......wwww....' }, // Danube delta / Crimea / Kerch strait (river hexside)
-    { r:  18, qStart: -21, codes: '......wwwmwwwmmmmm..www......' }, // Constanta / Sevastopol / Caucasus coast
-    { r:  19, qStart: -21, codes: '.....wwwwwwwwmmmm...ww.......' }, // Dobrudja coast / Tuapse / Caspian
+    { r:  18, qStart: -21, codes: '......wwwmwwmmmmmm..www......' }, // Constanta / Sevastopol / Caucasus coast
+    { r:  19, qStart: -21, codes: '......wwwwwwwmmmm...ww.......' }, // Dobrudja coast / Tuapse / Caspian
     { r:  20, qStart: -21, codes: '....wwwwwwwwwmmmmm.www.......' }, // Varna coast / Abkhazia / Caucasus
     { r:  21, qStart: -21, codes: '....wwwwwwwwww.mmmmwww.......' }, // Burgas coast / Colchis / Caucasus
     { r:  22, qStart: -21, codes: '..mwwwwmmwwwww.mmmmwww.......' }, // Strandzha / Sinop (Turkey) / Georgia
@@ -279,13 +279,13 @@ const BOARD_CITIES: BoardCity[] = [
     { q: -10, r: -2, name: 'Riga', lat: 56.9496, lon: 24.1052 },
     { q: -2,  r: -7, name: 'Leningrad', lat: 59.9311, lon: 30.3609 },
     // Baltic states
-    { q: -12, r:  1, name: 'Kaunas', lat: 54.8985, lon: 23.9036 },
+    { q: -11, r:  1, name: 'Kaunas', lat: 54.8985, lon: 23.9036 },
     { q: -11, r:  2, name: 'Vilnius', lat: 54.6872, lon: 25.2797 },
     // Central sector — Army Group Center objectives
     { q: -10, r:  3, name: 'Minsk', lat: 53.9006, lon: 27.5590 },
     { q: -6,  r:  0, name: 'Vitebsk', lat: 55.1904, lon: 30.2049 },
     { q: -5,  r:  1, name: 'Smolensk', lat: 54.7826, lon: 32.0453 },
-    { q: -4,  r:  4, name: 'Bryansk', lat: 53.2434, lon: 34.3642 },
+    { q: -5,  r:  4, name: 'Bryansk', lat: 53.2434, lon: 34.3642 },
     { q:  0,  r: -2, name: 'Tver', lat: 56.8587, lon: 35.9176 },
     { q:  0,  r:  0, name: 'Moscow', lat: 55.7558, lon: 37.6173 },
     // Southern sector — Army Group South objectives
@@ -298,7 +298,8 @@ const BOARD_CITIES: BoardCity[] = [
     { q: -16, r:  9, name: 'Lviv', lat: 49.8397, lon: 24.0297 },
     { q: -12, r:  9, name: 'Zhitomir', lat: 50.2547, lon: 28.6587 },
     { q: -10, r:  8, name: 'Kiev', lat: 50.4501, lon: 30.5234 },
-    { q: -5,  r:  9, name: 'Kharkov', lat: 49.9935, lon: 36.2304 },
+    { q: -6,  r:  9, name: 'Kharkov', lat: 49.9935, lon: 36.2304 },
+    { q: -8,  r: 12, name: 'Dnepropetrovsk', lat: 48.4647, lon: 35.0462 },
     { q: -13, r: 15, name: 'Odessa', lat: 46.4825, lon: 30.7233 },
     { q: -12, r: 18, name: 'Sevastopol', lat: 44.6167, lon: 33.5254 },
     { q: -18, r: 18, name: 'Bucharest', lat: 44.4268, lon: 26.1025 },
