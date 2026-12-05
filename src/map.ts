@@ -216,7 +216,7 @@ const BOARD_ROWS = [
     { r:  -1, qStart: -21, codes: 'wwwwwwwww......ffffffffffffff' }, // Liepaja coast / S Latvia / Belarus
     { r:   0, qStart: -21, codes: 'wwwwwwwww.....f.ffff.ffffffff' }, // N Lithuania / Central Russia
     { r:   1, qStart: -21, codes: 'wwwwwwww.....f.ffffffffffffff' }, // East Prussia / Belarus
-    { r:   2, qStart: -21, codes: 'wwww.ww.....fffffffffffffffff' }, // Poland border / forest
+    { r:   2, qStart: -21, codes: 'wwww.w......fffffffffffffffff' }, // Poland border / forest
     { r:   3, qStart: -21, codes: '.......f....fffff............' }, // Minsk / Ukraine opens east
     { r:   4, qStart: -21, codes: '...........f.ffff............' }, // Pripyat Marshes begin
     { r:   5, qStart: -21, codes: '.........f.xffff.............' }, // Pripyat Marshes center
@@ -283,7 +283,7 @@ const BOARD_CITIES: BoardCity[] = [
     { q: -11, r:  2, name: 'Vilnius', lat: 54.6872, lon: 25.2797 },
     // Central sector — Army Group Center objectives
     { q: -10, r:  3, name: 'Minsk', lat: 53.9006, lon: 27.5590 },
-    { q: -6,  r:  1, name: 'Vitebsk', lat: 55.1904, lon: 30.2049 },
+    { q: -6,  r:  0, name: 'Vitebsk', lat: 55.1904, lon: 30.2049 },
     { q: -5,  r:  1, name: 'Smolensk', lat: 54.7826, lon: 32.0453 },
     { q: -4,  r:  4, name: 'Bryansk', lat: 53.2434, lon: 34.3642 },
     { q:  0,  r: -2, name: 'Tver', lat: 56.8587, lon: 35.9176 },
@@ -292,7 +292,7 @@ const BOARD_CITIES: BoardCity[] = [
     { q: -17, r:  2, name: 'Gdansk', lat: 54.3520, lon: 18.6466 },
     { q: -20, r:  5, name: 'Poznan', lat: 52.4064, lon: 16.9252 },
     { q: -14, r:  4, name: 'Bialystok', lat: 53.1325, lon: 23.1688 },
-    { q: -16, r:  3, name: 'Königsberg', lat: 54.7104, lon: 20.4522 },
+    { q: -15, r:  2, name: 'Königsberg', lat: 54.7104, lon: 20.4522 },
     { q: -16, r:  5, name: 'Warsaw', lat: 52.2297, lon: 21.0122 },
     { q: -14, r:  6, name: 'Brest', lat: 52.0976, lon: 23.7341 },
     { q: -16, r:  9, name: 'Lviv', lat: 49.8397, lon: 24.0297 },
