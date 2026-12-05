@@ -96,7 +96,6 @@ The real file contains several such blocks, one per river.
 
 ## Reference data
 
-`Dniester` (start `-13,15|-12,15`, end `-16,9|-15,9`, 19 sides) and `Lower Don` (start `-6,15|-5,14`, end
+`Dniester` (start `-14,16|-13,15`, end `-16,9|-15,9`, 18 sides) and `Lower Don` (start `-6,15|-5,14`, end
 `-1,11|0,11`, 11 sides) in the data file are regression cases: `regen Dniester` and `regen "Lower Don"` must
 report an identical sequence. Run them, together with `selftest`, after any change to the tool.
-

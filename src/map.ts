@@ -208,7 +208,7 @@ const TERRAIN_DISPLAY_NAME: Record<TerrainType, string> = {
 const BOARD_ROWS = [
     { r:  -8, qStart: -21, codes: 'wwwwwwwwwwwwwfffffffwxfffffff' }, // SW Finland coast (Turku) / Lake Ladoga
     { r:  -7, qStart: -21, codes: 'wwwwwwwwwwwwwwwwwwwfxxfffffff' }, // Gulf of Finland / Leningrad
-    { r:  -6, qStart: -21, codes: 'wwwwwwwwwwwwwfffxffffffffffff' }, // Tallinn / Estonia coast
+    { r:  -6, qStart: -21, codes: 'wwwwwwwwwwwwwffffffffffffffff' }, // Tallinn / Estonia coast
     { r:  -5, qStart: -21, codes: 'wwwwwwwwwwww.fffwxfffffffffff' }, // W Estonia coast (Haapsalu) / Lake Peipus
     { r:  -4, qStart: -21, codes: 'wwwwwwwwwwwww.f.w.ff.ffffffff' }, // Gulf of Riga north / Parnu / Lake Peipus
     { r:  -3, qStart: -21, codes: 'wwwwwwwwwwfww..f..ffx.fffffff' }, // Courland tip (Ventspils) / Gulf of Riga
