@@ -211,14 +211,14 @@ const BOARD_ROWS = [
     { r:  -6, qStart: -21, codes: 'wwwwwwwwwwwwwffffffffffffffff' }, // Tallinn / Estonia coast
     { r:  -5, qStart: -21, codes: 'wwwwwwwwwwww.fffwxfffffffffff' }, // W Estonia coast (Haapsalu) / Lake Peipus
     { r:  -4, qStart: -21, codes: 'wwwwwwwwwwwww.f.w.ff.ffffffff' }, // Gulf of Riga north / Parnu / Lake Peipus
-    { r:  -3, qStart: -21, codes: 'wwwwwwwwwwfww..f..ffx.fffffff' }, // Courland tip (Ventspils) / Gulf of Riga
-    { r:  -2, qStart: -21, codes: 'wwwwwwwwwffw.f..f.f..ffffffff' }, // Riga / Lithuania
-    { r:  -1, qStart: -21, codes: 'wwwwwwwww......ffffffffffffff' }, // Liepaja coast / S Latvia / Belarus
-    { r:   0, qStart: -21, codes: 'wwwwwwwww.....f.ffff.ffffffff' }, // N Lithuania / Central Russia
-    { r:   1, qStart: -21, codes: 'wwwwwwww.....f.ffffffffffffff' }, // East Prussia / Belarus
-    { r:   2, qStart: -21, codes: 'wwww.w......fffffffffffffffff' }, // Poland border / forest
-    { r:   3, qStart: -21, codes: '.......f....fffff............' }, // Minsk / Ukraine opens east
-    { r:   4, qStart: -21, codes: '...........f.ffff............' }, // Pripyat Marshes begin
+    { r:  -3, qStart: -21, codes: 'wwwwwwwwwwfww..f..ffx.fff..ff' }, // Courland tip / upper Volga approaches
+    { r:  -2, qStart: -21, codes: 'wwwwwwwwwffw.f..f.f..ff..ffff' }, // Riga / Lithuania / Vladimir approaches
+    { r:  -1, qStart: -21, codes: 'wwwwwwwww......ff..ff.f.fffff' }, // Liepaja coast / central Russia
+    { r:   0, qStart: -21, codes: 'wwwwwwwww.....f.ff.f.f..fffff' }, // N Lithuania / Moscow approaches
+    { r:   1, qStart: -21, codes: 'wwwwwwww.......ff..ffffffffff' }, // East Prussia / Belarus
+    { r:   2, qStart: -21, codes: 'wwww.w......f.ff.f.f..fffffff' }, // Poland border / forest
+    { r:   3, qStart: -21, codes: '.......f....ff.ff............' }, // Minsk / Ukraine opens east
+    { r:   4, qStart: -21, codes: '...........f.f.ff............' }, // Pripyat Marshes begin
     { r:   5, qStart: -21, codes: '.........f.xffff.............' }, // Pripyat Marshes center
     { r:   6, qStart: -21, codes: '........fxxxffff.............' }, // Pripyat / Brest
     { r:   7, qStart: -21, codes: '.........xxff................' }, // Pripyat Marshes south
