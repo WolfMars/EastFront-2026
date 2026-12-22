@@ -1,5 +1,6 @@
 import { AxialCoord, axialToCube, hexDistance, hexEqual, hexKey } from './hex';
-import { Hex, TerrainType } from './map';
+import { Hex, HexSideMap, TerrainType } from './map';
+import { hexSideKey } from './hex';
 import defaultSetupData from './default-setup.json';
 import { globalBus, GameMessage } from './messaging';
 
@@ -17,23 +18,46 @@ export enum UnitType {
 export type StrengthBand = 'low' | 'medium' | 'high' | 'elite';
 export type QualityBand = 'poor' | 'standard' | 'good' | 'elite';
 
+export interface UnitReadiness {
+    preparedness: number;
+    resources: number;
+    cohesion: number;
+}
+
+export interface NumericEstimate {
+    min: number;
+    max: number;
+}
+
+function clampPercent(value: number | undefined, fallback = 100): number {
+    return Math.max(0, Math.min(100, Math.round(value ?? fallback)));
+}
+
+function clampReadiness(readiness?: Partial<UnitReadiness>): UnitReadiness {
+    return {
+        preparedness: clampPercent(readiness?.preparedness),
+        resources: clampPercent(readiness?.resources),
+        cohesion: clampPercent(readiness?.cohesion),
+    };
+}
+
 export function getStrengthBand(strength: number): StrengthBand {
-    if (strength <= 2) return 'low';
-    if (strength <= 4) return 'medium';
-    if (strength <= 6) return 'high';
+    if (strength <= 29) return 'low';
+    if (strength <= 44) return 'medium';
+    if (strength <= 59) return 'high';
     return 'elite';
 }
 
 export function getStrengthBandLabel(strength: number): string {
     switch (getStrengthBand(strength)) {
         case 'low':
-            return 'Low (1-2)';
+            return 'Low (10-29)';
         case 'medium':
-            return 'Medium (3-4)';
+            return 'Medium (30-44)';
         case 'high':
-            return 'High (5-6)';
+            return 'High (45-59)';
         case 'elite':
-            return 'Elite (7+)';
+            return 'Elite (60-80)';
     }
 }
 
@@ -80,8 +104,6 @@ export function getIntelAgeLabel(currentTurn: number, lastObservedTurn: number):
 
 const COMMAND_RANGE_WITH_SUPPLY = 4;
 const COMMAND_RANGE_WITHOUT_SUPPLY = 2;
-const COMMAND_BONUS = 1;
-const COMMAND_PENALTY = -1;
 const DEFAULT_HQ_SUPPLY_POINTS = 6;
 
 export interface UnitCommandView {
@@ -104,10 +126,17 @@ export interface UnitIntelView {
     type: UnitType;
     owner: Player;
     strengthLabel: string;
+    readinessLabel: string;
+    commandControlLabel: string;
     qualityLabel: string;
     intelAgeLabel: string;
     movementText: string;
+    strengthEstimate?: NumericEstimate;
+    readinessEstimate?: NumericEstimate;
+    commandControlEstimate?: NumericEstimate;
     exactStrength?: number;
+    exactReadiness?: number;
+    exactCommandControl?: number;
     exactQuality?: number;
     isOwnerUnit: boolean;
     command: UnitCommandView;
@@ -119,8 +148,10 @@ export interface Unit {
     type: UnitType;
     owner: Player;
     position: AxialCoord;
-    strength: number; // 1-5
+    strength: number;
     quality: number; // 1-5
+    readiness: UnitReadiness;
+    commandControl: number;
     movement: number;
     maxMovement: number;
     lastObservedTurn: number;
@@ -139,6 +170,8 @@ export interface SetupUnitData {
     position: AxialCoord;
     strength: number;
     quality?: number;
+    readiness?: Partial<UnitReadiness>;
+    commandControl?: number;
     movement: number;
     maxMovement: number;
     lastObservedTurn?: number;
@@ -174,10 +207,12 @@ export class GameState {
     // Last combat resolution messages (UI reads this for debug display)
     lastCombatMessages: string[] = [];
     private setupData: GameSetupData;
+    private riverSideMap: HexSideMap;
 
-    constructor(map: Map<string, Hex>, setupData: GameSetupData = defaultSetupData as GameSetupData) {
+    constructor(map: Map<string, Hex>, setupData: GameSetupData = defaultSetupData as GameSetupData, riverSideMap: HexSideMap = new Map()) {
         this.map = map;
         this.setupData = setupData;
+        this.riverSideMap = riverSideMap;
         this.initializeUnits();
         this.assignCommandHeadquarters();
     }
@@ -198,6 +233,8 @@ export class GameState {
                 position: unitData.position,
                 strength: unitData.strength,
                 quality: unitData.quality,
+                readiness: unitData.readiness,
+                commandControl: unitData.commandControl,
                 movement: unitData.movement,
                 maxMovement: unitData.maxMovement,
                 lastObservedTurn: unitData.lastObservedTurn,
@@ -218,6 +255,8 @@ export class GameState {
         position: AxialCoord;
         strength: number;
         quality?: number;
+        readiness?: Partial<UnitReadiness>;
+        commandControl?: number;
         movement: number;
         maxMovement: number;
         lastObservedTurn?: number;
@@ -239,6 +278,8 @@ export class GameState {
             position: props.position,
             strength: props.strength,
             quality: props.quality ?? 3,
+            readiness: clampReadiness(props.readiness),
+            commandControl: clampPercent(props.commandControl),
             movement: props.movement,
             maxMovement: props.maxMovement,
             lastObservedTurn: props.lastObservedTurn ?? this.turn,
@@ -372,8 +413,8 @@ export class GameState {
                 hqSymbol: unit.hqSymbol,
                 commandRange: 0,
                 inCommandRange: false,
-                movementModifier: COMMAND_PENALTY,
-                combatModifier: COMMAND_PENALTY,
+                movementModifier: 0,
+                combatModifier: 0,
                 commandStateLabel: unit.independent ? 'Independent, no HQ assigned' : 'No HQ assigned',
                 independent: !!unit.independent,
             };
@@ -401,8 +442,6 @@ export class GameState {
         const commandRange = this.getCommandRangeForHQ(hq);
         const commandDistance = hexDistance(axialToCube(unit.position.q, unit.position.r), axialToCube(hq.position.q, hq.position.r));
         const inCommandRange = commandDistance <= commandRange;
-        const modifier = inCommandRange ? COMMAND_BONUS : COMMAND_PENALTY;
-
         return {
             commandHqId: hq.id,
             commandHqName: hq.name ?? hq.id,
@@ -410,8 +449,8 @@ export class GameState {
             commandRange,
             commandDistance,
             inCommandRange,
-            movementModifier: modifier,
-            combatModifier: modifier,
+            movementModifier: 0,
+            combatModifier: 0,
             commandStateLabel: unit.independent
                 ? (inCommandRange ? `Independent, supported by ${hq.name ?? hq.id}` : `Independent, outside HQ support`)
                 : (inCommandRange ? `In command range of ${hq.name ?? hq.id}` : `Out of command range of ${hq.name ?? hq.id}`),
@@ -432,14 +471,33 @@ export class GameState {
         hq.supplyPoints = Math.max(0, hq.supplyPoints - 1);
     }
 
+    getUnitReadiness(unit: Unit): number {
+        const { preparedness, resources, cohesion } = unit.readiness;
+        return Math.round((preparedness + resources + cohesion) / 3);
+    }
+
+    getUnitCommandControl(unit: Unit): number {
+        if (unit.type === UnitType.HEADQUARTERS) return clampPercent(unit.commandControl);
+
+        const command = this.getUnitCommandView(unit);
+        if (command.inCommandRange) return clampPercent(unit.commandControl);
+        if (unit.commandHqId) return Math.max(0, clampPercent(unit.commandControl) - 25);
+        return Math.max(0, clampPercent(unit.commandControl) - 35);
+    }
+
     getUnitMovementAllowance(unit: Unit): number {
-        const commandView = this.getUnitCommandView(unit);
-        return Math.max(0, unit.movement + commandView.movementModifier);
+        const readinessFactor = this.getUnitReadiness(unit) / 100;
+        const commandControlFactor = this.getUnitCommandControl(unit) / 100;
+        const multiplier = (0.75 + 0.25 * readinessFactor) * (0.85 + 0.15 * commandControlFactor);
+        return Math.max(0, Math.floor(unit.movement * multiplier));
     }
 
     getUnitCombatStrength(unit: Unit): number {
-        const commandView = this.getUnitCommandView(unit);
-        return Math.max(1, unit.strength + commandView.combatModifier);
+        const readinessFactor = this.getUnitReadiness(unit) / 100;
+        const commandControlFactor = this.getUnitCommandControl(unit) / 100;
+        const readinessMultiplier = 0.5 + 0.5 * readinessFactor;
+        const commandMultiplier = 1 - 0.25 * (1 - readinessFactor) * (1 - commandControlFactor);
+        return Math.max(1, unit.strength * readinessMultiplier * commandMultiplier);
     }
 
     selectUnit(unitId: string): boolean {
@@ -493,12 +551,33 @@ export class GameState {
         return new Set(Array.from(this.attacks.values())).size;
     }
 
+    private getIntelEstimate(unit: Unit, value: number, minimum: number, maximum: number): NumericEstimate {
+        const age = Math.max(0, this.turn - unit.lastObservedTurn);
+        const commandUncertainty = 1 - this.getUnitCommandControl(unit) / 100;
+        const span = Math.min(
+            maximum - minimum + 1,
+            4 + age + Math.ceil(commandUncertainty * 10),
+        );
+        const center = Math.round(value);
+        let min = Math.max(minimum, center - Math.floor(span / 2));
+        let max = min + span - 1;
+        if (max > maximum) {
+            max = maximum;
+            min = Math.max(minimum, max - span + 1);
+        }
+        return { min, max };
+    }
+
     getUnitIntelView(unitId: string, viewer: Player): UnitIntelView | undefined {
         const unit = this.units.get(unitId);
         if (!unit) return undefined;
 
         const isOwnerUnit = unit.owner === viewer;
-        const intelAgeLabel = getIntelAgeLabel(this.turn, unit.lastObservedTurn);
+        const readiness = this.getUnitReadiness(unit);
+        const commandControl = this.getUnitCommandControl(unit);
+        const strengthEstimate = isOwnerUnit ? undefined : this.getIntelEstimate(unit, unit.strength, 1, 80);
+        const readinessEstimate = isOwnerUnit ? undefined : this.getIntelEstimate(unit, readiness, 0, 100);
+        const commandControlEstimate = isOwnerUnit ? undefined : this.getIntelEstimate(unit, commandControl, 0, 100);
         const command = this.getUnitCommandView(unit);
 
         return {
@@ -506,14 +585,30 @@ export class GameState {
             name: unit.name,
             type: unit.type,
             owner: unit.owner,
-            strengthLabel: getStrengthBandLabel(unit.strength),
-            qualityLabel: getQualityBandLabel(unit.quality),
-            intelAgeLabel,
-            movementText: `${this.getUnitMovementAllowance(unit)} effective (${unit.movement}/${unit.maxMovement} raw)`,
+            strengthLabel: strengthEstimate ? `${strengthEstimate.min}-${strengthEstimate.max}` : `${unit.strength}`,
+            readinessLabel: readinessEstimate ? `${readinessEstimate.min}-${readinessEstimate.max}%` : `${readiness}%`,
+            commandControlLabel: commandControlEstimate ? `${commandControlEstimate.min}-${commandControlEstimate.max}%` : `${commandControl}%`,
+            qualityLabel: isOwnerUnit ? getQualityBandLabel(unit.quality) : 'Uncertain',
+            intelAgeLabel: getIntelAgeLabel(this.turn, unit.lastObservedTurn),
+            movementText: isOwnerUnit
+                ? `${this.getUnitMovementAllowance(unit)} effective (${unit.movement}/${unit.maxMovement} raw)`
+                : 'Uncertain',
+            strengthEstimate,
+            readinessEstimate,
+            commandControlEstimate,
             exactStrength: isOwnerUnit ? unit.strength : undefined,
+            exactReadiness: isOwnerUnit ? readiness : undefined,
+            exactCommandControl: isOwnerUnit ? commandControl : undefined,
             exactQuality: isOwnerUnit ? unit.quality : undefined,
             isOwnerUnit,
-            command,
+            command: isOwnerUnit ? command : {
+                ...command,
+                commandDistance: undefined,
+                movementModifier: 0,
+                combatModifier: 0,
+                commandStateLabel: `Estimated command-control ${commandControlEstimate?.min}-${commandControlEstimate?.max}%`,
+                hqSupplyText: undefined,
+            },
         };
     }
 
@@ -608,6 +703,15 @@ export class GameState {
         return true;
     }
 
+    private getMovementCost(from: AxialCoord, to: AxialCoord): number {
+        const destination = this.map.get(hexKey(to));
+        if (!destination) return 99;
+
+        const sideType = this.riverSideMap.get(hexSideKey(from, to));
+        const riverCost = sideType === 'river' ? 1 : 0;
+        return (destination.movementCost ?? 1) + riverCost;
+    }
+
     private computeReachableCosts(start: AxialCoord, movement: number, _owner: Player, movingUnit: Unit): Map<string, number> {
         const dirs = [
             { q: 1, r: 0 },
@@ -639,7 +743,7 @@ export class GameState {
                 const virtualUnit = { ...movingUnit, position: nc, id: `${movingUnit.id}-virtual` } as Unit;
                 if (!this.canUnitEnterHexForMovement(nc, virtualUnit)) continue;
 
-                const enterCost = hex.movementCost ?? 1;
+                const enterCost = this.getMovementCost(node.coord, nc);
                 const newCost = node.cost + enterCost;
                 if (newCost > movement) continue;
                 if (costs.has(nkey) && costs.get(nkey)! <= newCost) continue;
@@ -657,11 +761,7 @@ export class GameState {
             this.selectedUnitId = null;
             this.validMoves = [];
             this.lastMoveCosts = new Map();
-            this.units.forEach((unit) => {
-                if (unit.owner === this.currentPlayer) {
-                    unit.movement = 0; // No movement left during attack phase
-                }
-            });
+            // Remaining movement is retained so a successful combat can advance.
             this.resetAttacks();
             return [];
         }
@@ -704,64 +804,94 @@ export class GameState {
     // - If equal -> no result.
     // - If combined attacker strength < defender strength -> remove all attackers.
     private resolveAttacks(): string[] {
-        // Group attackers by target
-        const byTarget = new Map<string, string[]>();
+        const byTargetHex = new Map<string, string[]>();
         for (const [attackerId, targetId] of this.attacks.entries()) {
-            if (!byTarget.has(targetId)) byTarget.set(targetId, []);
-            byTarget.get(targetId)!.push(attackerId);
+            const target = this.units.get(targetId);
+            if (!target) continue;
+            const targetKey = hexKey(target.position);
+            if (!byTargetHex.has(targetKey)) byTargetHex.set(targetKey, []);
+            byTargetHex.get(targetKey)!.push(attackerId);
         }
 
-        // Keep sets of units to remove to avoid mutating while iterating
         const removeUnitIds = new Set<string>();
+        const advances: Array<{ attacker: Unit; targetCoord: AxialCoord; combatStrength: number }> = [];
         const messages: string[] = [];
 
-        for (const [targetId, attackerIds] of byTarget.entries()) {
-            const target = this.units.get(targetId);
-            if (!target) continue; // defender already gone or invalid
+        for (const [targetKey, attackerIds] of byTargetHex.entries()) {
+            const targetCoord = this.map.get(targetKey)?.coord;
+            if (!targetCoord) continue;
 
-            this.markUnitObserved(targetId);
-
-            // Collect valid attackers (skip attackers that have been removed earlier)
             const attackers = attackerIds
                 .map(id => this.units.get(id))
                 .filter((u): u is NonNullable<typeof u> => !!u);
-
             if (attackers.length === 0) continue;
 
-            const combined = attackers.reduce((s, u) => s + this.getUnitCombatStrength(u), 0);
-            const targetStrength = this.getUnitCombatStrength(target);
+            const targetOwner = attackers[0].owner === Player.AXIS ? Player.SOVIET : Player.AXIS;
+            const defenders = this.getUnitsAtHex(targetCoord).filter(unit => unit.owner === targetOwner);
+            if (defenders.length === 0) continue;
+
+            defenders.forEach(defender => this.markUnitObserved(defender.id));
+
+            const combined = attackers.reduce((strength, attacker) => {
+                const sideType = this.riverSideMap.get(hexSideKey(attacker.position, targetCoord));
+                const riverFactor = sideType === 'river' ? 0.5 : 1;
+                return strength + this.getUnitCombatStrength(attacker) * riverFactor;
+            }, 0);
+
+            let targetStrength = defenders.reduce((strength, defender) => strength + this.getUnitCombatStrength(defender), 0);
+            const targetHex = this.map.get(targetKey);
+            if (targetHex?.terrain === TerrainType.MOUNTAIN) targetStrength *= 2;
+            if (targetHex?.terrain === TerrainType.FOREST) targetStrength *= 1.5;
+
             attackers.forEach((attacker) => {
                 attacker.lastObservedTurn = this.turn;
                 this.spendHQSupplyForAction(attacker);
             });
-            this.spendHQSupplyForAction(target);
+            defenders.forEach(defender => this.spendHQSupplyForAction(defender));
+
+            const defenderNames = defenders.map(defender => defender.id).join(', ');
+            const atkNames = attackers.map(attacker => attacker.id).join(', ');
 
             if (combined > targetStrength) {
-                // Attackers win: defender removed
-                removeUnitIds.add(targetId);
-                const atkNames = attackers.map(a => a.id).join(', ');
-                const text = `Attack success ${target.id} removed by ${atkNames} (${combined} > ${targetStrength})`;
+                defenders.forEach(defender => removeUnitIds.add(defender.id));
+                const text = `Attack success ${defenderNames} removed by ${atkNames} (${combined} > ${targetStrength})`;
                 messages.push(text);
-                globalBus.emit({ type: 'combat', text, data: { targetId, attackerIds, combined, targetStrength } });
+                globalBus.emit({ type: 'combat', text, data: { targetId: defenders[0].id, attackerIds, combined, targetStrength } });
+
+                for (const attacker of attackers) {
+                    const sideType = this.riverSideMap.get(hexSideKey(attacker.position, targetCoord));
+                    const riverFactor = sideType === 'river' ? 0.5 : 1;
+                    advances.push({
+                        attacker,
+                        targetCoord,
+                        combatStrength: this.getUnitCombatStrength(attacker) * riverFactor,
+                    });
+                }
             } else if (combined < targetStrength) {
-                // Defender wins: remove all attackers that attacked this defender
-                for (const a of attackers) removeUnitIds.add(a.id);
-                const atkNames = attackers.map(a => a.id).join(', ');
-                const text = `Attackers ${atkNames} eliminated by ${target.id} (${combined} < ${targetStrength})`;
+                attackers.forEach(attacker => removeUnitIds.add(attacker.id));
+                const text = `Attackers ${atkNames} eliminated by ${defenderNames} (${combined} < ${targetStrength})`;
                 messages.push(text);
-                globalBus.emit({ type: 'combat', text, data: { targetId, attackerIds, combined, targetStrength } });
+                globalBus.emit({ type: 'combat', text, data: { targetId: defenders[0].id, attackerIds, combined, targetStrength } });
             } else {
-                // equal: no result
-                const atkNames = attackers.map(a => a.id).join(', ');
-                const text = `No result: ${atkNames} vs ${target.id} (${combined} = ${targetStrength})`;
+                const text = `No result: ${atkNames} vs ${defenderNames} (${combined} = ${targetStrength})`;
                 messages.push(text);
-                globalBus.emit({ type: 'combat', text, data: { targetId, attackerIds, combined, targetStrength } });
+                globalBus.emit({ type: 'combat', text, data: { targetId: defenders[0].id, attackerIds, combined, targetStrength } });
             }
         }
 
-        // Apply removals
         for (const id of removeUnitIds) {
             this.units.delete(id);
+        }
+
+        advances.sort((a, b) => b.combatStrength - a.combatStrength || a.attacker.id.localeCompare(b.attacker.id));
+
+        for (const { attacker, targetCoord } of advances) {
+            if (!this.units.has(attacker.id)) continue;
+            const advanceCost = this.getMovementCost(attacker.position, targetCoord);
+            if (attacker.movement < advanceCost) continue;
+            if (!this.canUnitEnterHexForMovement(targetCoord, attacker)) continue;
+            attacker.position = targetCoord;
+            attacker.movement -= advanceCost;
         }
 
         return messages;

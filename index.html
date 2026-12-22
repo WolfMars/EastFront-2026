@@ -19,6 +19,10 @@
         </header>
 
         <main>
+            <div id="zoom-controls" class="zoom-controls" aria-label="Map zoom controls">
+                <button id="zoom-in-btn" type="button" aria-label="Zoom in" title="Zoom in">+</button>
+                <button id="zoom-out-btn" type="button" aria-label="Zoom out" title="Zoom out">−</button>
+            </div>
             <div class="game-board">
                 <canvas id="game-canvas" width="1200" height="800"></canvas>
             </div>
@@ -56,11 +60,6 @@
                 <div class="panel">
                     <h3>Game Control</h3>
                     <button id="end-turn-btn">End Turn</button>
-                </div>
-                <div class="panel">
-                    <h3>View</h3>
-                    <button id="zoom-in-btn">Zoom +</button>
-                    <button id="zoom-out-btn">Zoom −</button>
                 </div>
                 <div class="panel">
                     <h3>Setup Control</h3>

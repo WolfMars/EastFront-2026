@@ -16,9 +16,18 @@
   - River mouths currently end on a single side; Dnieper/Danube-style deltas and limans are simplified.
 - [ ] Rivers and lakes not drawn: Svir, middle Volga (Kazan-Syzran, east of q=7), Sozh and Berezina. The current map does not contain water polygons for Ladoga, Ilmen, Onega, Peipus or their detailed shoreline cells, so Lovat and Volkhov still terminate on land and the upper Volga is disconnected from the lower Volga.
 - [ ] Optional: remove the unused parameters `applyRiverData(_hexMap)` in `src/map.ts` and `computeReachableCosts(_owner)` in `src/game.ts`, together with their call sites.
+- [ ] Design an odds-based combat results table using 2d6, with a more bell-shaped outcome distribution:
+  - Units retreating from faster attackers suffer more; lower Readiness and/or Command-Control also worsen retreat outcomes.
+  - Units at nominal strength are not normally eliminated outright. Units with diminished strength, whether from losses, lack of supply, or other causes, are more likely to be eliminated.
+  - Blitz rules should allow attacking units to continue moving in some way.
+  - Decide the table, exact mechanics and thresholds, retreat rules, and loss distribution.
+- [ ] Seed scenario-specific Readiness components and Command-Control values in the setup data; the combat model currently defaults missing values to 100.
+- [ ] Extend low Command-Control order execution from deterministic movement reduction to delayed, partial, failed, or mistaken orders after a suitable queued-order model exists.
+- [ ] Split aggregate Readiness resources into ammunition, water, food, and fuel when those logistics systems are ready to model them separately.
 
 ## Current verified state
 
+- The combat model tests cover strength migration, three-component Readiness, Command-Control modifiers, movement, intelligence ranges, and existing combat outcomes; `npm test` passes all 19 tests.
 - Vite is upgraded to 8.4.1; `npm audit` reports 0 vulnerabilities; `npm run build` passes.
 - `node scripts/river_tool.mjs validate` reports every stored river as one continuous corner-connected chain.
 - The Dniester and Southern Bug have their requested Black Sea endpoints; the Dnieper currently ends at its upper Black Sea/estuary side:

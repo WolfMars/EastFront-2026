@@ -1,7 +1,7 @@
 import { AxialCoord, hexToPixel, pixelToHex, hexSideKey } from './hex';
 import { generateMap, getTerrainColor, getOwnerColor, getFrontlineColor, applyBorderData, applyRiverData, Hex, TerrainType, getTerrainMovementCost, getTerrainDisplayName, type BorderData, type HexSideMap } from './map';
 import defaultRiverData from '../data/rivers-sidekeys.json';
-import { GameState, Player, UnitType, type Unit, type GameSetupData, TurnPhase, getStrengthBandShortLabel } from './game';
+import { GameState, Player, UnitType, type Unit, type GameSetupData, TurnPhase } from './game';
 import { globalBus, type GameMessage } from './messaging';
 import defaultBorderData from './data/1941-06-barbarossa.json';
 import agcSetupData from './data/agc-barbarossa-setup.json';
@@ -42,7 +42,7 @@ let currentBorderData: BorderData = defaultBorderData as BorderData;
 applyBorderData(hexMap, currentBorderData);
 let currentRiverData: any = defaultRiverData as any;
 let riverSideMap: HexSideMap = applyRiverData(hexMap, currentRiverData);
-let gameState = new GameState(hexMap, agcSetupData as GameSetupData);
+let gameState = new GameState(hexMap, agcSetupData as GameSetupData, riverSideMap);
 
 // UI-only state: which unit is drawn on top in each stacked hex ("q,r" -> unit id).
 const stackTop = new Map<string, string>();
@@ -181,7 +181,7 @@ async function loadSetupFromFile(file: File): Promise<void> {
     hexMap = generateMap(canvas.width, canvas.height);
     applyBorderData(hexMap, currentBorderData);
     riverSideMap = applyRiverData(hexMap, currentRiverData);
-    gameState = new GameState(hexMap, setupData);
+    gameState = new GameState(hexMap, setupData, riverSideMap);
     render();
     updateUI();
 }
@@ -192,7 +192,7 @@ async function loadBorderFromFile(file: File): Promise<void> {
     hexMap = generateMap(canvas.width, canvas.height);
     applyBorderData(hexMap, currentBorderData);
     riverSideMap = applyRiverData(hexMap, currentRiverData);
-    gameState = new GameState(hexMap);
+    gameState = new GameState(hexMap, undefined, riverSideMap);
     render();
     updateUI();
 }
@@ -293,7 +293,7 @@ function drawMap(): void {
         if (hex.name) {
             const pixel = gameToCanvas(hex.coord);
             ctx.fillStyle = '#000000';
-            ctx.font = 'bold 10px Arial';
+            ctx.font = `bold ${Math.max(10, Math.round(10 * HEX_SIZE / 28))}px Arial`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(hex.name, pixel.x, pixel.y);
@@ -437,6 +437,8 @@ function drawUnit(unitId: string, offsetPxX = 0, offsetPxY = 0): void {
     const sizeMarker = getUnitSizeMarker(unit);
     const smallZoom = HEX_SIZE < 24;
     const shouldRenderUnitText = HEX_SIZE >= 28;
+    const textScale = Math.max(1, HEX_SIZE / 28);
+    const unitFontSize = Math.round(7 * textScale);
     const symbolBoxWidth = smallZoom ? Math.min(rectWidth * 0.62, rectWidth - 10) : Math.min(rectWidth * 0.72, rectWidth - 8);
     const symbolBoxHeight = shouldRenderUnitText
         ? Math.min(rectHeight * 0.31, rectHeight - 20.5)
@@ -445,7 +447,7 @@ function drawUnit(unitId: string, offsetPxX = 0, offsetPxY = 0): void {
     const symbolBoxY = rectY + (shouldRenderUnitText
         ? Math.max(12.5, rectHeight * 0.40)
         : smallZoom ? 7 : Math.max(6, rectHeight * 0.32));
-    const bottomTextY = rectY + rectHeight - Math.max(4, rectHeight * 0.1);
+    const bottomTextY = rectY + rectHeight - Math.max(4, rectHeight * 0.1, unitFontSize / 2 + 1);
 
     ctx.fillStyle = color;
     ctx.strokeStyle = '#111111';
@@ -462,10 +464,17 @@ function drawUnit(unitId: string, offsetPxX = 0, offsetPxY = 0): void {
     }
     if (shouldRenderUnitText && unit.name) {
         ctx.fillStyle = '#000000';
-        ctx.font = '7px Arial';
+        ctx.font = `${unitFontSize}px Arial`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(unit.name, x, rectY + 9, rectWidth - 4);
+        const displayName = unit.name
+            .replace(/\bRifle\b/g, 'Rfl')
+            .replace(/\bSeparate\b/g, 'Sep')
+            .replace(/\bMountain\b/g, 'Mtn')
+            .replace(/\bMechanised\b/g, 'Mech')
+            .replace(/\bCavalry\b/g, 'Cav')
+            .replace(/\bSouthwestern\b/g, 'SW');
+        ctx.fillText(displayName, x, rectY + Math.max(9, unitFontSize / 2 + 5), rectWidth - 4);
     }
 
     if (shouldRenderUnitText) {
@@ -523,12 +532,14 @@ function drawUnit(unitId: string, offsetPxX = 0, offsetPxY = 0): void {
     }
 
     if (shouldRenderUnitText) {
+        const intel = gameState.getUnitIntelView(unit.id, gameState.currentPlayer);
+        const movementText = intel?.isOwnerUnit ? `M${unit.maxMovement}` : 'M?';
+        const strengthText = `S${intel?.strengthLabel ?? '?'}`;
         ctx.fillStyle = '#000000';
-        ctx.font = 'bold 9px Arial';
+        ctx.font = `bold ${unitFontSize}px Arial`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`M${unit.maxMovement}`, x - 13, bottomTextY);
-        ctx.fillText(`S${unit.strength}`, x + 13, bottomTextY);
+        ctx.fillText(`${movementText} ${strengthText}`, x, bottomTextY, rectWidth - 3);
     }
 }
 
@@ -685,7 +696,7 @@ function stackListHtml(coord: AxialCoord, highlightId: string | undefined): stri
     if (stack.length < 2) return '';
     const items = stack.map((unit) => {
         const intel = gameState.getUnitIntelView(unit.id, gameState.currentPlayer);
-        const detail = intel?.isOwnerUnit ? `S${unit.strength}` : (intel?.strengthLabel ?? '');
+        const detail = `S${intel?.strengthLabel ?? '?'}`;
         const selectedClass = unit.id === highlightId ? ' selected' : '';
         return `<div class="stack-item${selectedClass}" data-unit-id="${unit.id}"><span>${intel?.name ?? unit.name ?? unit.type}</span><small>${unit.type} · ${detail}</small></div>`;
     }).join('');
@@ -744,7 +755,15 @@ function updateUI(): void {
                 </div>
                 <div class="unit-stat">
                     <span>Strength:</span>
-                    <strong>${intel?.strengthLabel ?? getStrengthBandShortLabel(unit.strength)}</strong>
+                    <strong>${intel?.strengthLabel ?? 'Unknown'}</strong>
+                </div>
+                <div class="unit-stat">
+                    <span>Readiness:</span>
+                    <strong>${intel?.readinessLabel ?? 'Unknown'}</strong>
+                </div>
+                <div class="unit-stat">
+                    <span>Command-Control:</span>
+                    <strong>${intel?.commandControlLabel ?? 'Unknown'}</strong>
                 </div>
                 <div class="unit-stat">
                     <span>Quality:</span>
@@ -797,11 +816,19 @@ function updateUI(): void {
                 </div>
                 <div class="unit-stat">
                     <span>Strength:</span>
-                    <strong>${intel?.strengthLabel ?? getStrengthBandShortLabel(selectedUnit.strength)}</strong>
+                    <strong>${intel?.strengthLabel ?? 'Unknown'}</strong>
+                </div>
+                <div class="unit-stat">
+                    <span>Readiness:</span>
+                    <strong>${intel?.readinessLabel ?? 'Unknown'}</strong>
+                </div>
+                <div class="unit-stat">
+                    <span>Command-Control:</span>
+                    <strong>${intel?.commandControlLabel ?? 'Unknown'}</strong>
                 </div>
                 <div class="unit-stat">
                     <span>Quality:</span>
-                        <strong>${intel?.qualityLabel ?? 'Unknown'}</strong>
+                    <strong>${intel?.qualityLabel ?? 'Unknown'}</strong>
                 </div>
                 <div class="unit-stat">
                     <span>Intel:</span>
@@ -825,7 +852,7 @@ function updateUI(): void {
                 </div>
                 <div class="unit-stat">
                     <span>Movement:</span>
-                    <strong>${intel?.movementText ?? `${selectedUnit.movement}/${selectedUnit.maxMovement}`}</strong>
+                    <strong>${intel?.movementText ?? 'Unknown'}</strong>
                 </div>
                 ${stackListHtml(selectedUnit.position, selectedUnit.id)}
             `;
@@ -1105,7 +1132,7 @@ document.getElementById('reset-btn')!.addEventListener('click', () => {
     hexMap = generateMap(canvas.width, canvas.height);
     applyBorderData(hexMap, currentBorderData);
     riverSideMap = applyRiverData(hexMap, currentRiverData);
-    gameState = new GameState(hexMap);
+    gameState = new GameState(hexMap, undefined, riverSideMap);
     render();
     updateUI();
 });
