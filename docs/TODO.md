@@ -2,6 +2,14 @@
 
 ## Open items
 
+- [ ] Hold a separate design session for the remaining movement-phase chaos, ZOC combat, and retreat rules. Movement orders may pass through a fully stacked friendly hex but may not end there (implemented); enemy-occupied hexes remain impassable. A unit unable to leave it, including because of a ZOC-combat result, must retreat under rules still to be established. The post-movement OOS Readiness check is implemented.
+- [ ] Design and implement the deferred combat-phase flow:
+  - HQs have defensive but no offensive combat strength, and a supply capacity for points representing fuel, ammunition, replacement equipment, and troops. Each side allocates supply to its units at the beginning of its turn; defensive supply is what a unit carries. Air-strike capacity is handled separately.
+  - Calculate current combat values at the start of combat, accounting for supply, readiness, C2, and other current circumstances.
+  - In the attack-order phase, each selected unit may attack one adjacent enemy-occupied hex. HQs may allocate supply to an attacked hex to benefit the attackers. Show a list of planned attacks, participating units, and allocated supply.
+  - The game chooses the order and resolves attacks one at a time. Compare combined modified attacking and defending strengths, roll 2d6, and consult the combat results table. Show each detailed result in a pop-up requiring OK before continuing. Apply losses, retreats, and removals, and allow eligible units to advance into the attacked hex.
+  - Handle breakthrough opportunities after the attacks. Eligible units receive an additional movement phase, carried out by the player like a normal movement phase. After all phases, adjust supply, readiness, and current combat values to reflect what the units experienced.
+  - Supply-allocation effects, the combat results table, retreat rules, advance eligibility, and breakthrough conditions remain to be designed. Implementation is on hold.
 - [ ] The temporary debug start view in `src/main.ts` (`TEMP-DEBUG`: `HEX_SIZE = 11`, offsets 611 / 270) is committed on purpose while debug work continues. Revisit later: restore `HEX_SIZE = DEFAULT_HEX_SIZE` and centred offsets. This also clears the unused `DEFAULT_HEX_SIZE` compile error. It fits the current 31-row map on the 1200x800 canvas.
 - [ ] Resolve the remaining map-alignment conflicts, especially Poland, the Baltic area, Minsk/Vitebsk and Novgorod/Leningrad. The current full-pair results and projected offsets are below. Ten cities differ from projection, but testing every projected one-hex move found no unambiguous overall winner; retain the current placement until there is a specific design reason to trade one regional relationship for another.
 - [ ] Revisit the remaining major terrain simplifications: the Pripet Marshes are undersized, the Crimean and Carpathian mountains are coarse, and the Kuban/Caucasus foothill mountains at r=17-18 need a fresh pass.
@@ -24,10 +32,16 @@
 - [ ] Seed scenario-specific Readiness components and Command-Control values in the setup data; the combat model currently defaults missing values to 100.
 - [ ] Extend low Command-Control order execution from deterministic movement reduction to delayed, partial, failed, or mistaken orders after a suitable queued-order model exists.
 - [ ] Split aggregate Readiness resources into ammunition, water, food, and fuel when those logistics systems are ready to model them separately.
+- [x] Add per-unit **Supply** separate from Readiness. Non-HQs carry up to 14 points; HQs have a 150-point pool and range 3. Standing cost is 3.5 per owner turn, movement cost scales with raw MP and motorization, attacks cost 14, and defense costs 7. HQs pay first in range, then units use carried stock. Supply shortfalls mark units OOS; OOS halves combat strength and adds repeated post-movement Readiness loss. Post-combat resupply replenishes HQ pools and tops up eligible units lowest-stock-first.
+- [ ] Add the strategic master pool, production-based HQ replenishment, cutoff/network tracing, and partial-turn handling. HQs are currently treated as connected and refill to capacity after combat. At the current 3.5-point standing rate, a 14-point stock lasts four inactive turns without resupply.
+- [x] Assign per-formation motorization values and movement allowances for all 111 counters in the AGC scenario, assessed by organization and equipment rather than unit type alone. See [OOB_UNIT_ASSESSMENTS_1941.md](OOB_UNIT_ASSESSMENTS_1941.md) for per-unit ratings, evidence, and confidence.
+- [x] Use **two calendar weeks per turn** as the working movement-time scale. The AGC scenario uses 2 MP for HQs and foot-heavy corps, 4-5 MP for mixed motorized corps based on subordinate division composition, 6 MP for Panzer-heavy corps, and 5 MP for mounted cavalry.
+- [x] Make movement expenditure reduce Readiness non-linearly. At movement-phase start, Readiness 0-20 and 80-100 lose 0.25 points per MP, while 21-79 loses 0.75 points per MP. All components decrease equally; the band and effective MP are fixed for the phase. OOS units receive additional loss as if they spent twice their raw maximum movement at each post-movement check.
+- [ ] When Zone of Control (ZOC) is implemented, entering or crossing an enemy ZOC should require extra movement points. Determine the cost and additional effects from the effective strength of both the moving and ZOC-exerting units.
 
 ## Current verified state
 
-- The combat model tests cover strength migration, three-component Readiness, Command-Control modifiers, movement, intelligence ranges, and existing combat outcomes; `npm test` passes all 19 tests.
+- The combat model tests cover strength migration, three-component Readiness, Command-Control modifiers, movement, Supply, intelligence ranges, and existing combat outcomes; `npm test` passes all 50 tests.
 - Vite is upgraded to 8.4.1; `npm audit` reports 0 vulnerabilities; `npm run build` passes.
 - `node scripts/river_tool.mjs validate` reports every stored river as one continuous corner-connected chain.
 - The Dniester and Southern Bug have their requested Black Sea endpoints; the Dnieper currently ends at its upper Black Sea/estuary side:
