@@ -13,6 +13,8 @@ Readiness and Command-Control are normalized to 0-1 for this calculation. Full v
 
 Command-Control order failures are currently deterministic and limited to reduced movement. Accidental movement, movement after a Hold order, and opposite-order execution remain deferred possibilities rather than implemented behavior.
 
+Each MP spent reduces all three Readiness components equally. At movement-phase start, aggregate Readiness of 0-20 or 80-100 loses 0.25 points per MP; 21-79 loses 0.75 points per MP. The band and effective MP allowance stay fixed for that phase. Successful combat advances also spend movement MP and apply this Readiness loss.
+
 ## Stacking
 A major unit is any corps-sized or army-sized formation on the map, such as infantry corps, armored corps, or headquarters. A support element may count as a non-combat unit for stacking purposes.
 
@@ -20,7 +22,7 @@ A major unit is any corps-sized or army-sized formation on the map, such as infa
 - In forest, mountain, or marsh terrain, a hex may contain only 1 major unit.
 - In cities, a hex may contain 2 total units, but only 1 combat unit unless one is an HQ or support element.
 - Units may not stack in water hexes.
-- If a unit cannot enter a hex because of stacking, it must halt in the nearest legal hex.
+- A unit may pass through a full friendly hex, but may not end movement there. Enemy-occupied hexes remain impassable.
 
 This rule is designed to keep terrain relevant and combat formations concentrated without creating constant bookkeeping for the player.
 
@@ -65,12 +67,11 @@ Air force can be strengthened with reinforcement points.
 A player will allocate air force on the map, choosing one or several hexes acting as center-of-mass for the air force. 
 
 ## Supply
-The hex with an HQ in it is the center of the supply.
-A unit within range of the HQ is in supply.
-A unit within double range of the HQ is in "half-supply".
-A unit that can trace back to an HQ at any range is in "nominal supply".
-A unit not able to trace back to an HQ is out of supply.
-Effects of supply is calculated back-end, with indicator on the unit.
+Non-HQ units carry up to 14 Supply points. HQs have a 150-point distribution pool and a supply range of 3 hexes, but carry no personal Supply and pay no activity costs. Supply range is separate from Command range; the current Command range remains 4 while an HQ pool is nonempty and 2 when empty. Motorization is a per-unit value from 0 to 1; formations without a value currently default to 0.
+
+At the start of each owner's turn, each non-HQ unit consumes 3.5 points for standing needs. Without resupply, a 14-point reserve therefore lasts four inactive turns. Movement costs `3.5 * MP spent / raw maxMovement * (1 + motorization)`, so partial movement is charged proportionally. Attacking costs 14 points and defending costs 7. A unit in its assigned HQ's supply range at the start of an activity draws from that HQ first, then its carried stock; otherwise it draws from carried stock. A movement that starts in range and ends outside is paid from the HQ. HQs' own pools are replenished to capacity after combat, before automatic resupply of eligible units. Resupply uses the assigned HQ, requires range, tops up units toward 14 in order of lowest carried stock, and clears OOS when stock is restored. The strategic master pool, production, cutoff, and supply-line network are not implemented; HQs are treated as connected for now.
+
+If an activity cannot be fully supplied, available Supply is spent, the activity still occurs, and the unit becomes out of supply (OOS). Reaching exactly zero after a fully paid activity does not by itself mark OOS; a later shortfall does. OOS units fight at half their final modified combat Strength, rounded down with a minimum of 1. At every post-movement check while OOS, a unit loses Readiness as if it had spent twice its raw maximum movement; use the movement-phase Readiness band and apply the loss equally to all three components. Owned-unit details show exact carried Supply and OOS status; enemy Supply remains unknown.
 
 ## Intelligence
 A player sees exact nominal Strength, aggregate Readiness, and Command-Control for owned units.

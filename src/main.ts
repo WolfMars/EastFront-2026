@@ -790,6 +790,10 @@ function updateUI(): void {
                     <strong>${intel?.command.hqSupplyText ?? 'n/a'}</strong>
                 </div>
                 <div class="unit-stat">
+                    <span>Unit Supply:</span>
+                    <strong>${intel?.supplyText ?? 'Unknown'}</strong>
+                </div>
+                <div class="unit-stat">
                     <span>Movement:</span>
                     <strong>${intel?.movementText ?? `${unit.movement}/${unit.maxMovement}`}</strong>
                 </div>
@@ -849,6 +853,10 @@ function updateUI(): void {
                 <div class="unit-stat">
                     <span>HQ Supply:</span>
                     <strong>${intel?.command.hqSupplyText ?? 'n/a'}</strong>
+                </div>
+                <div class="unit-stat">
+                    <span>Unit Supply:</span>
+                    <strong>${intel?.supplyText ?? 'Unknown'}</strong>
                 </div>
                 <div class="unit-stat">
                     <span>Movement:</span>
