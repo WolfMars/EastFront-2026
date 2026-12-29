@@ -215,6 +215,32 @@ button:disabled {
     opacity: 0.6;
 }
 
+dialog {
+    position: fixed;
+    margin: auto;
+    min-width: 360px;
+    max-width: calc(100vw - 32px);
+    border: 1px solid #34495e;
+    border-radius: 6px;
+    padding: 18px;
+    background-color: #34495e;
+    color: #ecf0f1;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+
+dialog::backdrop {
+    background: rgba(0, 0, 0, 0.55);
+}
+
+dialog h3 {
+    color: #f39c12;
+    margin-bottom: 8px;
+}
+
+dialog .dialog-cancel {
+    background-color: #7f8c8d;
+}
+
 .zoom-controls {
     position: fixed;
     top: 10px;

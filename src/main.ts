@@ -5,6 +5,7 @@ import { GameState, Player, UnitType, type Unit, type GameSetupData, TurnPhase }
 import { globalBus, type GameMessage } from './messaging';
 import defaultBorderData from './data/1941-06-barbarossa.json';
 import agcSetupData from './data/agc-barbarossa-setup.json';
+import defaultSetupData from './default-setup.json';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
@@ -175,9 +176,7 @@ async function clearLogHistory(): Promise<void> {
     }
 }
 
-async function loadSetupFromFile(file: File): Promise<void> {
-    const text = await file.text();
-    const setupData = JSON.parse(text) as GameSetupData;
+function loadSetupData(setupData: GameSetupData): void {
     hexMap = generateMap(canvas.width, canvas.height);
     applyBorderData(hexMap, currentBorderData);
     riverSideMap = applyRiverData(hexMap, currentRiverData);
@@ -1140,21 +1139,29 @@ document.getElementById('reset-btn')!.addEventListener('click', () => {
     hexMap = generateMap(canvas.width, canvas.height);
     applyBorderData(hexMap, currentBorderData);
     riverSideMap = applyRiverData(hexMap, currentRiverData);
-    gameState = new GameState(hexMap, undefined, riverSideMap);
+    gameState = new GameState(hexMap, agcSetupData as GameSetupData, riverSideMap);
     render();
     updateUI();
 });
 
+const setupChoiceDialog = document.getElementById('setup-choice-dialog') as HTMLDialogElement;
+
 document.getElementById('load-setup-btn')!.addEventListener('click', () => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.json,application/json';
-    input.onchange = async () => {
-        const file = input.files?.[0];
-        if (!file) return;
-        await loadSetupFromFile(file);
-    };
-    input.click();
+    setupChoiceDialog.showModal();
+});
+
+document.getElementById('load-agc-setup-btn')!.addEventListener('click', () => {
+    setupChoiceDialog.close();
+    loadSetupData(agcSetupData as GameSetupData);
+});
+
+document.getElementById('load-default-setup-btn')!.addEventListener('click', () => {
+    setupChoiceDialog.close();
+    loadSetupData(defaultSetupData as GameSetupData);
+});
+
+document.getElementById('close-setup-choice-btn')!.addEventListener('click', () => {
+    setupChoiceDialog.close();
 });
 
 document.getElementById('load-border-btn')!.addEventListener('click', () => {
