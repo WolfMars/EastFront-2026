@@ -41,7 +41,7 @@
 
 ## Current verified state
 
-- The combat model tests cover strength migration, three-component Readiness, Command-Control modifiers, movement, Supply, intelligence ranges, and existing combat outcomes; `npm test` passes all 50 tests.
+- The combat model tests cover strength migration, three-component Readiness, Command-Control modifiers, movement, Supply, intelligence ranges, Army/Army-Group C2 inheritance, and existing combat outcomes; `npm test` passes all 51 tests.
 - Vite is upgraded to 8.4.1; `npm audit` reports 0 vulnerabilities; `npm run build` passes.
 - `node scripts/river_tool.mjs validate` reports every stored river as one continuous corner-connected chain.
 - The Dniester and Southern Bug have their requested Black Sea endpoints; the Dnieper currently ends at its upper Black Sea/estuary side:

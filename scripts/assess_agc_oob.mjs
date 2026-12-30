@@ -351,8 +351,81 @@ const sourceTable = `| Source | Reference |\n| --- | --- |\n${sourceDescriptions
     return `| <a id="${sourceId.toLowerCase()}"></a>[${sourceId}] | ${source.slice(sourceId.length + 3)} |`;
 }).join('\n')}`;
 
+const hqParentNames = {
+    'axis:9th Army HQ': 'AGC HQ',
+    'axis:4th Army HQ': 'AGC HQ',
+    'axis:3rd PzGrp HQ': 'AGC HQ',
+    'axis:2nd PzGrp HQ': 'AGC HQ',
+    'axis:18th Army HQ': 'AGN HQ',
+    'axis:16th Army HQ': 'AGN HQ',
+    'axis:4th PzGrp HQ': 'AGN HQ',
+    'axis:6th Army HQ': 'AGS HQ',
+    'axis:17th Army HQ': 'AGS HQ',
+    'axis:1st PzGrp HQ': 'AGS HQ',
+    'axis:11th Army HQ': 'AGS HQ',
+    'soviet:7th Army HQ': 'Leningrad MD HQ',
+    'soviet:14th Army HQ': 'Leningrad MD HQ',
+    'soviet:23rd Army HQ': 'Leningrad MD HQ',
+    'soviet:8th Army HQ': 'Northwestern Front HQ',
+    'soviet:11th Army HQ': 'Northwestern Front HQ',
+    'soviet:27th Army HQ': 'Northwestern Front HQ',
+    'soviet:3rd Army HQ': 'Western Front HQ',
+    'soviet:4th Army HQ': 'Western Front HQ',
+    'soviet:10th Army HQ': 'Western Front HQ',
+    'soviet:5th Army HQ': 'Southwestern Front HQ',
+    'soviet:6th Army HQ': 'Southwestern Front HQ',
+    'soviet:12th Army HQ': 'Southwestern Front HQ',
+    'soviet:26th Army HQ': 'Southwestern Front HQ',
+    'soviet:9th Separate Army HQ': 'Odessa MD HQ',
+};
+
+const hqC2Profiles = {
+    'axis:AGC HQ': 92,
+    'axis:AGN HQ': 90,
+    'axis:AGS HQ': 88,
+    'axis:9th Army HQ': 86,
+    'axis:4th Army HQ': 88,
+    'axis:3rd PzGrp HQ': 92,
+    'axis:2nd PzGrp HQ': 92,
+    'axis:4th PzGrp HQ': 90,
+    'axis:18th Army HQ': 82,
+    'axis:16th Army HQ': 82,
+    'axis:6th Army HQ': 84,
+    'axis:17th Army HQ': 82,
+    'axis:1st PzGrp HQ': 90,
+    'axis:11th Army HQ': 78,
+    'axis:3rd Ro Army HQ': 68,
+    'axis:4th Ro Army HQ': 68,
+    'soviet:Leningrad MD HQ': 60,
+    'soviet:7th Army HQ': 58,
+    'soviet:14th Army HQ': 58,
+    'soviet:23rd Army HQ': 58,
+    'soviet:Northwestern Front HQ': 65,
+    'soviet:8th Army HQ': 62,
+    'soviet:11th Army HQ': 58,
+    'soviet:27th Army HQ': 55,
+    'soviet:Western Front HQ': 65,
+    'soviet:3rd Army HQ': 58,
+    'soviet:4th Army HQ': 60,
+    'soviet:10th Army HQ': 62,
+    'soviet:Southwestern Front HQ': 65,
+    'soviet:5th Army HQ': 62,
+    'soviet:6th Army HQ': 60,
+    'soviet:12th Army HQ': 55,
+    'soviet:26th Army HQ': 58,
+    'soviet:Odessa MD HQ': 60,
+    'soviet:9th Separate Army HQ': 62,
+};
+
 const rows = setup.units.map(unit => {
     const profile = getProfile(unit);
+    if (unit.type === 'headquarters') {
+        const hqKey = `${unit.owner}:${unit.name}`;
+        unit.commandControl = hqC2Profiles[hqKey] ?? (unit.owner === 'axis' ? 80 : 60);
+        const parentHqName = hqParentNames[hqKey];
+        if (parentHqName) unit.parentHqName = parentHqName;
+        else delete unit.parentHqName;
+    }
     Object.assign(unit, {
         motorization: profile.motorization,
         readiness: {
@@ -416,7 +489,7 @@ The existing C2 model already provides the right basic mechanism: units receive 
 | Rapidly formed or overstrained Soviet Army/Front HQ | 55-70 | Faster C2 degradation outside range, lower mobility of reserves, or later reorganization. The current -25/-35 outside-range penalties are too small or too generic for some of these cases. |
 | Disrupted or encircled HQ | 40-55 | Severe C2 loss and no reliable long-distance reform; supply and command range should degrade together. |
 
-A practical first implementation would add one field: \`commandControl\` to Army and Army-Group HQ counters. A unit could derive its effective C2 from its assigned Army HQ, with a small army-group modifier only for HQs in range of the army group. Avoid directly editing all corps C2 values: that duplicates headquarters effects. A better future chain is **Army-Group C2 -> Army C2 -> unit C2**, and the final unit C2 should be the weakest of:
+The current implementation adds \`commandControl\` and \`parentHqName\` to HQ counters. A combat unit derives effective C2 from its assigned Army HQ, and an Army HQ inherits the parent Army-Group C2 only while it is within the parent HQ's command range. Corps C2 values remain unit baselines, so the effective chain is **Army-Group C2 -> Army C2 -> unit C2**, and the final unit C2 is the weakest of:
 
 - the unit's own readiness/training value;
 - proximity to its assigned Army HQ;

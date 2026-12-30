@@ -17,7 +17,8 @@
         "preparedness": 85,
         "resources": 80,
         "cohesion": 85
-      }
+      },
+      "commandControl": 92
     },
     {
       "name": "9th Army HQ",
@@ -36,7 +37,9 @@
         "preparedness": 85,
         "resources": 80,
         "cohesion": 85
-      }
+      },
+      "commandControl": 86,
+      "parentHqName": "AGC HQ"
     },
     {
       "name": "AGN HQ",
@@ -55,7 +58,8 @@
         "preparedness": 85,
         "resources": 80,
         "cohesion": 85
-      }
+      },
+      "commandControl": 90
     },
     {
       "name": "4th Army HQ",
@@ -74,7 +78,9 @@
         "preparedness": 85,
         "resources": 80,
         "cohesion": 85
-      }
+      },
+      "commandControl": 88,
+      "parentHqName": "AGC HQ"
     },
     {
       "name": "3rd PzGrp HQ",
@@ -93,7 +99,9 @@
         "preparedness": 85,
         "resources": 80,
         "cohesion": 85
-      }
+      },
+      "commandControl": 92,
+      "parentHqName": "AGC HQ"
     },
     {
       "name": "2nd PzGrp HQ",
@@ -112,7 +120,9 @@
         "preparedness": 85,
         "resources": 80,
         "cohesion": 85
-      }
+      },
+      "commandControl": 92,
+      "parentHqName": "AGC HQ"
     },
     {
       "name": "XXXIX Mot Corps",
@@ -397,7 +407,9 @@
         "preparedness": 85,
         "resources": 80,
         "cohesion": 85
-      }
+      },
+      "commandControl": 90,
+      "parentHqName": "AGN HQ"
     },
     {
       "name": "XLI Mot Corps",
@@ -454,7 +466,9 @@
         "preparedness": 85,
         "resources": 80,
         "cohesion": 85
-      }
+      },
+      "commandControl": 82,
+      "parentHqName": "AGN HQ"
     },
     {
       "name": "I Corps",
@@ -530,7 +544,9 @@
         "preparedness": 85,
         "resources": 80,
         "cohesion": 85
-      }
+      },
+      "commandControl": 82,
+      "parentHqName": "AGN HQ"
     },
     {
       "name": "II Corps",
@@ -606,7 +622,8 @@
         "preparedness": 85,
         "resources": 80,
         "cohesion": 85
-      }
+      },
+      "commandControl": 88
     },
     {
       "name": "6th Army HQ",
@@ -625,7 +642,9 @@
         "preparedness": 85,
         "resources": 80,
         "cohesion": 85
-      }
+      },
+      "commandControl": 84,
+      "parentHqName": "AGS HQ"
     },
     {
       "name": "17th Army HQ",
@@ -644,7 +663,9 @@
         "preparedness": 85,
         "resources": 80,
         "cohesion": 85
-      }
+      },
+      "commandControl": 82,
+      "parentHqName": "AGS HQ"
     },
     {
       "name": "1st PzGrp HQ",
@@ -663,7 +684,9 @@
         "preparedness": 85,
         "resources": 80,
         "cohesion": 85
-      }
+      },
+      "commandControl": 90,
+      "parentHqName": "AGS HQ"
     },
     {
       "name": "11th Army HQ",
@@ -682,7 +705,9 @@
         "preparedness": 85,
         "resources": 80,
         "cohesion": 85
-      }
+      },
+      "commandControl": 78,
+      "parentHqName": "AGS HQ"
     },
     {
       "name": "XVII Corps",
@@ -910,7 +935,8 @@
         "preparedness": 65,
         "resources": 55,
         "cohesion": 65
-      }
+      },
+      "commandControl": 68
     },
     {
       "name": "Ro Mountain Corps",
@@ -948,7 +974,8 @@
         "preparedness": 65,
         "resources": 55,
         "cohesion": 65
-      }
+      },
+      "commandControl": 68
     },
     {
       "name": "Ro Cavalry Corps",
@@ -1024,7 +1051,8 @@
         "preparedness": 70,
         "resources": 60,
         "cohesion": 65
-      }
+      },
+      "commandControl": 60
     },
     {
       "name": "7th Army HQ",
@@ -1043,7 +1071,9 @@
         "preparedness": 70,
         "resources": 60,
         "cohesion": 65
-      }
+      },
+      "commandControl": 58,
+      "parentHqName": "Leningrad MD HQ"
     },
     {
       "name": "14th Army HQ",
@@ -1062,7 +1092,9 @@
         "preparedness": 70,
         "resources": 60,
         "cohesion": 65
-      }
+      },
+      "commandControl": 58,
+      "parentHqName": "Leningrad MD HQ"
     },
     {
       "name": "23rd Army HQ",
@@ -1081,7 +1113,9 @@
         "preparedness": 70,
         "resources": 60,
         "cohesion": 65
-      }
+      },
+      "commandControl": 58,
+      "parentHqName": "Leningrad MD HQ"
     },
     {
       "name": "Northwestern Front HQ",
@@ -1100,7 +1134,8 @@
         "preparedness": 70,
         "resources": 60,
         "cohesion": 65
-      }
+      },
+      "commandControl": 65
     },
     {
       "name": "8th Army HQ",
@@ -1119,7 +1154,9 @@
         "preparedness": 70,
         "resources": 60,
         "cohesion": 65
-      }
+      },
+      "commandControl": 62,
+      "parentHqName": "Northwestern Front HQ"
     },
     {
       "name": "X Rifle Corps",
@@ -1214,7 +1251,9 @@
         "preparedness": 70,
         "resources": 60,
         "cohesion": 65
-      }
+      },
+      "commandControl": 58,
+      "parentHqName": "Northwestern Front HQ"
     },
     {
       "name": "XVI Rifle Corps",
@@ -1271,7 +1310,9 @@
         "preparedness": 70,
         "resources": 60,
         "cohesion": 65
-      }
+      },
+      "commandControl": 55,
+      "parentHqName": "Northwestern Front HQ"
     },
     {
       "name": "Western Front HQ",
@@ -1290,7 +1331,8 @@
         "preparedness": 70,
         "resources": 60,
         "cohesion": 65
-      }
+      },
+      "commandControl": 65
     },
     {
       "name": "3rd Army HQ",
@@ -1309,7 +1351,9 @@
         "preparedness": 70,
         "resources": 60,
         "cohesion": 65
-      }
+      },
+      "commandControl": 58,
+      "parentHqName": "Western Front HQ"
     },
     {
       "name": "IV Rifle Corps",
@@ -1366,7 +1410,9 @@
         "preparedness": 70,
         "resources": 60,
         "cohesion": 65
-      }
+      },
+      "commandControl": 60,
+      "parentHqName": "Western Front HQ"
     },
     {
       "name": "XXVIII Rifle Corps",
@@ -1442,7 +1488,9 @@
         "preparedness": 70,
         "resources": 60,
         "cohesion": 65
-      }
+      },
+      "commandControl": 62,
+      "parentHqName": "Western Front HQ"
     },
     {
       "name": "I Rifle Corps",
@@ -1594,7 +1642,8 @@
         "preparedness": 70,
         "resources": 60,
         "cohesion": 65
-      }
+      },
+      "commandControl": 65
     },
     {
       "name": "5th Army HQ",
@@ -1613,7 +1662,9 @@
         "preparedness": 70,
         "resources": 60,
         "cohesion": 65
-      }
+      },
+      "commandControl": 62,
+      "parentHqName": "Southwestern Front HQ"
     },
     {
       "name": "XV Rifle Corps",
@@ -1708,7 +1759,9 @@
         "preparedness": 70,
         "resources": 60,
         "cohesion": 65
-      }
+      },
+      "commandControl": 60,
+      "parentHqName": "Southwestern Front HQ"
     },
     {
       "name": "VI Rifle Corps",
@@ -1803,7 +1856,9 @@
         "preparedness": 70,
         "resources": 60,
         "cohesion": 65
-      }
+      },
+      "commandControl": 55,
+      "parentHqName": "Southwestern Front HQ"
     },
     {
       "name": "XIII Rifle Corps (12th Army)",
@@ -1879,7 +1934,9 @@
         "preparedness": 70,
         "resources": 60,
         "cohesion": 65
-      }
+      },
+      "commandControl": 58,
+      "parentHqName": "Southwestern Front HQ"
     },
     {
       "name": "VIII Rifle Corps",
@@ -1993,7 +2050,8 @@
         "preparedness": 70,
         "resources": 60,
         "cohesion": 65
-      }
+      },
+      "commandControl": 60
     },
     {
       "name": "9th Separate Army HQ",
@@ -2012,7 +2070,9 @@
         "preparedness": 70,
         "resources": 60,
         "cohesion": 65
-      }
+      },
+      "commandControl": 62,
+      "parentHqName": "Odessa MD HQ"
     },
     {
       "name": "XIV Rifle Corps (9th Army)",

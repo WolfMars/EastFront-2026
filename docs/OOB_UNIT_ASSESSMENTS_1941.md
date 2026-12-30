@@ -55,7 +55,7 @@ The existing C2 model already provides the right basic mechanism: units receive 
 | Rapidly formed or overstrained Soviet Army/Front HQ | 55-70 | Faster C2 degradation outside range, lower mobility of reserves, or later reorganization. The current -25/-35 outside-range penalties are too small or too generic for some of these cases. |
 | Disrupted or encircled HQ | 40-55 | Severe C2 loss and no reliable long-distance reform; supply and command range should degrade together. |
 
-A practical first implementation would add one field: `commandControl` to Army and Army-Group HQ counters. A unit could derive its effective C2 from its assigned Army HQ, with a small army-group modifier only for HQs in range of the army group. Avoid directly editing all corps C2 values: that duplicates headquarters effects. A better future chain is **Army-Group C2 -> Army C2 -> unit C2**, and the final unit C2 should be the weakest of:
+The current implementation adds `commandControl` and `parentHqName` to HQ counters. A combat unit derives effective C2 from its assigned Army HQ, and an Army HQ inherits the parent Army-Group C2 only while it is within the parent HQ's command range. Corps C2 values remain unit baselines, so the effective chain is **Army-Group C2 -> Army C2 -> unit C2**, and the final unit C2 is the weakest of:
 
 - the unit's own readiness/training value;
 - proximity to its assigned Army HQ;

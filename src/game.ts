@@ -1,7 +1,7 @@
 import { AxialCoord, axialToCube, hexDistance, hexEqual, hexKey } from './hex';
 import { Hex, HexSideMap, TerrainType } from './map';
 import { hexSideKey } from './hex';
-import defaultSetupData from './default-setup.json';
+import defaultSetupData from './data/default-setup.json';
 import { globalBus, GameMessage } from './messaging';
 
 export enum Player {
@@ -169,6 +169,7 @@ export interface Unit {
     lastObservedTurn: number;
     commandHqId?: string;
     commandHqName?: string;
+    parentHqName?: string;
     hqSymbol?: string;
     independent?: boolean;
     supplyPoints: number;
@@ -194,6 +195,7 @@ export interface SetupUnitData {
     lastObservedTurn?: number;
     commandHqId?: string;
     commandHqName?: string;
+    parentHqName?: string;
     hqSymbol?: string;
     independent?: boolean;
     supplyPoints?: number;
@@ -265,6 +267,7 @@ export class GameState {
                 lastObservedTurn: unitData.lastObservedTurn,
                 commandHqId: unitData.commandHqId,
                 commandHqName: unitData.commandHqName,
+                parentHqName: unitData.parentHqName,
                 hqSymbol: unitData.hqSymbol,
                 independent: unitData.independent,
                 supplyPoints: unitData.supplyPoints,
@@ -292,6 +295,7 @@ export class GameState {
         lastObservedTurn?: number;
         commandHqId?: string;
         commandHqName?: string;
+        parentHqName?: string;
         hqSymbol?: string;
         independent?: boolean;
         supplyPoints?: number;
@@ -321,6 +325,7 @@ export class GameState {
             lastObservedTurn: props.lastObservedTurn ?? this.turn,
             commandHqId: props.commandHqId,
             commandHqName: props.commandHqName,
+            parentHqName: props.parentHqName,
             hqSymbol: props.hqSymbol,
             independent: props.independent ?? false,
             supplyPoints: isHeadquarters ? Math.max(0, Math.min(maxSupplyPoints, props.supplyPoints ?? maxSupplyPoints)) : 0,
@@ -575,12 +580,37 @@ export class GameState {
         return Math.round((preparedness + resources + cohesion) / 3);
     }
 
+    private getEffectiveHQCommandControl(hq: Unit, visited: Set<string> = new Set<string>()): number {
+        const ownC2 = clampPercent(hq.commandControl);
+        if (!hq.parentHqName || visited.has(hq.id)) return ownC2;
+
+        visited.add(hq.id);
+        const parent = Array.from(this.units.values()).find(candidate =>
+            candidate.type === UnitType.HEADQUARTERS
+            && candidate.owner === hq.owner
+            && candidate.name === hq.parentHqName
+        );
+        if (!parent) return ownC2;
+
+        const parentC2 = this.getEffectiveHQCommandControl(parent, visited);
+        const distance = hexDistance(axialToCube(hq.position.q, hq.position.r), axialToCube(parent.position.q, parent.position.r));
+        if (distance <= this.getCommandRangeForHQ(parent)) {
+            return Math.max(0, Math.min(ownC2, parentC2));
+        }
+        return Math.max(0, Math.min(ownC2, parentC2) - 25);
+    }
+
     getUnitCommandControl(unit: Unit): number {
-        if (unit.type === UnitType.HEADQUARTERS) return clampPercent(unit.commandControl);
+        if (unit.type === UnitType.HEADQUARTERS) return this.getEffectiveHQCommandControl(unit);
 
         const command = this.getUnitCommandView(unit);
-        if (command.inCommandRange) return clampPercent(unit.commandControl);
-        if (unit.commandHqId) return Math.max(0, clampPercent(unit.commandControl) - 25);
+        const hq = unit.commandHqId ? this.units.get(unit.commandHqId) : undefined;
+        if (command.inCommandRange && hq?.type === UnitType.HEADQUARTERS) {
+            return Math.max(0, Math.min(clampPercent(unit.commandControl), this.getEffectiveHQCommandControl(hq)));
+        }
+        if (unit.commandHqId) {
+            return Math.max(0, Math.min(clampPercent(unit.commandControl), hq ? this.getEffectiveHQCommandControl(hq) : clampPercent(unit.commandControl)) - 25);
+        }
         return Math.max(0, clampPercent(unit.commandControl) - 35);
     }
 

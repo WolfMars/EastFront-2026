@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import agcSetupData from './data/agc-barbarossa-setup.json';
-import defaultSetupData from './default-setup.json';
+import defaultSetupData from './data/default-setup.json';
 import { hexKey, hexSideKey } from './hex';
 import { TerrainType, type Hex } from './map';
 import {
@@ -33,6 +33,7 @@ interface TestUnit {
     commandControl?: number;
     lastObservedTurn?: number;
     commandHqName?: string;
+    parentHqName?: string;
     hqSymbol?: string;
     independent?: boolean;
     motorization?: number;
@@ -1047,5 +1048,47 @@ describe('Gateway 6 - OOB assessment acceptance tests', () => {
         expect(report).toContain('HQ quality');
         expect(report).toContain('[S9](#s9)');
         expect(report).toContain('[S13](#s13)');
+    });
+
+    it('T7.2 <- AC1-AC4 - inherits C2 through named Army and Army-Group HQ links', () => {
+        const game = makeState([
+            makeUnit({
+                name: 'Army Group HQ',
+                type: UnitType.HEADQUARTERS,
+                position: { q: -1, r: 0 },
+                commandControl: 90,
+                strength: 20,
+            }),
+            makeUnit({
+                name: 'Army HQ',
+                type: UnitType.HEADQUARTERS,
+                position: { q: 0, r: 0 },
+                parentHqName: 'Army Group HQ',
+                commandControl: 70,
+                strength: 20,
+            }),
+            makeUnit({
+                name: 'Test Corps',
+                position: { q: 1, r: 0 },
+                commandHqName: 'Army HQ',
+                commandControl: 100,
+            }),
+        ]);
+
+        const armyGroup = unitNamed(game, 'Army Group HQ');
+        const army = unitNamed(game, 'Army HQ');
+        const corps = unitNamed(game, 'Test Corps');
+
+        expect(game.getUnitCommandControl(armyGroup)).toBe(90);
+        expect(game.getUnitCommandControl(army)).toBe(70);
+        expect(game.getUnitCommandControl(corps)).toBe(70);
+
+        const setupAgc = units.find(unit => unit.name === 'AGC HQ' && unit.owner === Player.AXIS);
+        const setupArmy = units.find(unit => unit.name === '9th Army HQ' && unit.owner === Player.AXIS);
+        expect(setupAgc?.commandControl).toBe(92);
+        expect(setupArmy?.parentHqName).toBe('AGC HQ');
+
+        corps.position = { q: 5, r: 0 };
+        expect(game.getUnitCommandControl(corps)).toBe(45);
     });
 });
