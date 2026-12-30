@@ -5,7 +5,7 @@ import { GameState, Player, UnitType, type Unit, type GameSetupData, TurnPhase }
 import { globalBus, type GameMessage } from './messaging';
 import defaultBorderData from './data/1941-06-barbarossa.json';
 import agcSetupData from './data/agc-barbarossa-setup.json';
-import defaultSetupData from './default-setup.json';
+import defaultSetupData from './data/default-setup.json';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
