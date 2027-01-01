@@ -37,12 +37,8 @@ interface TestUnit {
     hqSymbol?: string;
     independent?: boolean;
     motorization?: number;
-    carriedSupply?: number;
-    maxCarriedSupply?: number;
-    supplyRange?: number;
     supplyPoints?: number;
     maxSupplyPoints?: number;
-    outOfSupply?: boolean;
 }
 
 interface CombatUnit extends Unit {
@@ -142,18 +138,20 @@ describe('Gateway 3 - combat model acceptance tests', () => {
 
     describe('T1.3/T1.4 <- AC1.3/AC1.4 - readiness components', () => {
         it('clamps all readiness components to the 0-100 range', () => {
-            const game = commandedUnit({
+            const game = makeState([makeUnit({
+                owner: Player.SOVIET,
                 readiness: { preparedness: 120, resources: -5, cohesion: 55 },
-            });
+            })]);
             const unit = unitNamed(game, 'Test Corps');
 
             expect(unit.readiness).toEqual({ preparedness: 100, resources: 0, cohesion: 55 });
         });
 
         it('calculates aggregate readiness as the rounded component average', () => {
-            const game = commandedUnit({
+            const game = makeState([makeUnit({
+                owner: Player.SOVIET,
                 readiness: { preparedness: 90, resources: 60, cohesion: 31 },
-            });
+            })]);
             expect(game.getUnitReadiness(unitNamed(game, 'Test Corps'))).toBe(60);
         });
     });
@@ -265,22 +263,22 @@ describe('Gateway 3 - combat model acceptance tests', () => {
             ];
 
             for (const testCase of cases) {
-                const game = makeState([makeUnit({
-                    readiness: {
+                const game = makeState([
+                    makeUnit({ name: 'Axis HQ', type: UnitType.HEADQUARTERS, position: { q: -1, r: 0 }, supplyPoints: 3.5 }),
+                    makeUnit({ readiness: {
                         preparedness: testCase.startingReadiness,
                         resources: testCase.startingReadiness,
                         cohesion: testCase.startingReadiness,
-                    },
-                })]);
+                    } }),
+                ]);
                 const unit = unitNamed(game, 'Test Corps');
+                game.map.get(hexKey({ q: 1, r: 0 }))!.movementCost = 4;
 
                 expect(game.selectUnit(unit.id)).toBe(true);
                 expect(game.moveUnit({ q: 1, r: 0 })).toBe(true);
-                expect(unit.readiness).toEqual({
-                    preparedness: testCase.startingReadiness - testCase.loss,
-                    resources: testCase.startingReadiness - testCase.loss,
-                    cohesion: testCase.startingReadiness - testCase.loss,
-                });
+                expect(unit.readiness.preparedness).toBe(testCase.startingReadiness - testCase.loss);
+                expect(unit.readiness.resources).toBeCloseTo(testCase.startingReadiness - 25 * 4 / 6);
+                expect(unit.readiness.cohesion).toBe(testCase.startingReadiness - testCase.loss);
             }
         });
 
@@ -291,32 +289,37 @@ describe('Gateway 3 - combat model acceptance tests', () => {
             const game = new GameState(
                 makeMap({ q: -1, r: 0 }, start, firstStep, secondStep, { q: 3, r: 0 }),
                 { units: [
-                    makeUnit({ name: 'Axis HQ', type: UnitType.HEADQUARTERS, hqSymbol: 'A', position: { q: -1, r: 0 }, movement: 3, maxMovement: 3 }),
-                    makeUnit({ name: 'Moving Corps', position: start, commandHqName: 'Axis HQ', readiness: { preparedness: 21, resources: 21, cohesion: 21 } }),
+                    makeUnit({ name: 'Axis HQ', type: UnitType.HEADQUARTERS, hqSymbol: 'A', position: { q: -1, r: 0 }, movement: 3, maxMovement: 3, supplyPoints: 3.5 }),
+                    makeUnit({ name: 'Moving Corps', position: start, commandHqName: 'Axis HQ', movement: 24, maxMovement: 24, readiness: { preparedness: 21, resources: 21, cohesion: 21 } }),
                 ] } as unknown as GameSetupData,
             );
             const mover = unitNamed(game, 'Moving Corps');
+            game.map.get(hexKey(firstStep))!.movementCost = 4;
+            game.map.get(hexKey(secondStep))!.movementCost = 4;
 
-            expect(game.getUnitMovementAllowance(mover)).toBe(4);
+            expect(game.getUnitMovementAllowance(mover)).toBe(19);
             expect(game.selectUnit(mover.id)).toBe(true);
             expect(game.moveUnit(firstStep)).toBe(true);
             expect(game.selectUnit(mover.id)).toBe(true);
             expect(game.moveUnit(secondStep)).toBe(true);
-            expect(mover.readiness).toEqual({ preparedness: 19.5, resources: 19.5, cohesion: 19.5 });
+            expect(mover.readiness.preparedness).toBe(19.5);
+            expect(mover.readiness.resources).toBeCloseTo(21 - 25 * 8 / 24);
+            expect(mover.readiness.cohesion).toBe(19.5);
 
             const fullReadinessGame = new GameState(
                 makeMap({ q: -1, r: 0 }, { q: 0, r: 0 }, { q: 1, r: 0 }, { q: 2, r: 0 }, { q: 3, r: 0 }),
                 { units: [
                     makeUnit({ name: 'Axis HQ', type: UnitType.HEADQUARTERS, hqSymbol: 'A', position: { q: -1, r: 0 }, movement: 3, maxMovement: 3 }),
-                    makeUnit({ name: 'Full Corps', position: { q: 0, r: 0 }, commandHqName: 'Axis HQ' }),
+                    makeUnit({ name: 'Full Corps', position: { q: 0, r: 0 }, commandHqName: 'Axis HQ', movement: 24, maxMovement: 24 }),
                 ] } as unknown as GameSetupData,
             );
             const fullUnit = unitNamed(fullReadinessGame, 'Full Corps');
+            for (const q of [1, 2, 3]) fullReadinessGame.map.get(hexKey({ q, r: 0 }))!.movementCost = 4;
 
             expect(fullReadinessGame.selectUnit(fullUnit.id)).toBe(true);
             expect(fullReadinessGame.moveUnit({ q: 3, r: 0 })).toBe(true);
-            expect(fullReadinessGame.getUnitMovementAllowance(fullUnit)).toBe(3);
-            expect(fullUnit.readiness).toEqual({ preparedness: 99.25, resources: 99.25, cohesion: 99.25 });
+            expect(fullReadinessGame.getUnitMovementAllowance(fullUnit)).toBe(12);
+            expect(fullUnit.readiness).toEqual({ preparedness: 99.25, resources: 100, cohesion: 99.25 });
         });
 
         it('T3.9 <- AC3.9 - charges HQ Readiness only for successful movement', () => {
@@ -324,35 +327,40 @@ describe('Gateway 3 - combat model acceptance tests', () => {
                 name: 'Axis HQ',
                 type: UnitType.HEADQUARTERS,
                 position: { q: 0, r: 0 },
-                movement: 3,
-                maxMovement: 3,
+                movement: 12,
+                maxMovement: 12,
                 readiness: { preparedness: 80, resources: 80, cohesion: 80 },
             })]);
             const hq = unitNamed(game, 'Axis HQ');
+            game.map.get(hexKey({ q: 1, r: 0 }))!.movementCost = 4;
 
             expect(game.selectUnit(hq.id)).toBe(true);
             expect(game.moveUnit({ q: 0, r: 1 })).toBe(false);
             expect(hq.readiness).toEqual({ preparedness: 80, resources: 80, cohesion: 80 });
             expect(game.moveUnit({ q: 1, r: 0 })).toBe(true);
-            expect(hq.readiness).toEqual({ preparedness: 79.75, resources: 79.75, cohesion: 79.75 });
+            expect(hq.readiness).toEqual({ preparedness: 79.75, resources: 80, cohesion: 79.75 });
         });
 
         it('T3.10 <- AC3.10 - refreshes the Readiness band at the next movement phase', () => {
             const firstStep = { q: 1, r: 0 };
             const secondStep = { q: 2, r: 0 };
             const game = new GameState(
-                makeMap({ q: -1, r: 0 }, { q: 0, r: 0 }, firstStep, secondStep, { q: 5, r: 0 }),
+                makeMap({ q: -4, r: 0 }, { q: 0, r: 0 }, firstStep, secondStep, { q: 5, r: 0 }),
                 { units: [
-                    makeUnit({ name: 'Axis HQ', type: UnitType.HEADQUARTERS, hqSymbol: 'A', position: { q: -1, r: 0 }, movement: 3, maxMovement: 3 }),
-                    makeUnit({ name: 'Axis Corps', position: { q: 0, r: 0 }, commandHqName: 'Axis HQ', readiness: { preparedness: 21, resources: 21, cohesion: 21 } }),
+                    makeUnit({ name: 'Axis HQ', type: UnitType.HEADQUARTERS, hqSymbol: 'A', position: { q: -4, r: 0 }, movement: 3, maxMovement: 3, supplyPoints: 3.5 }),
+                    makeUnit({ name: 'Axis Corps', position: { q: 0, r: 0 }, commandHqName: 'Axis HQ', movement: 24, maxMovement: 24, readiness: { preparedness: 12, resources: 40, cohesion: 11 } }),
                     makeUnit({ name: 'Soviet Corps', owner: Player.SOVIET, position: { q: 5, r: 0 } }),
                 ] } as unknown as GameSetupData,
             );
             const axisUnit = unitNamed(game, 'Axis Corps');
+            game.map.get(hexKey(firstStep))!.movementCost = 4;
+            game.map.get(hexKey(secondStep))!.movementCost = 4;
 
             expect(game.selectUnit(axisUnit.id)).toBe(true);
             expect(game.moveUnit(firstStep)).toBe(true);
-            expect(axisUnit.readiness).toEqual({ preparedness: 20.25, resources: 20.25, cohesion: 20.25 });
+            expect(axisUnit.readiness.preparedness).toBe(11.25);
+            expect(axisUnit.readiness.resources).toBeCloseTo(40 - 25 * 4 / 24);
+            expect(axisUnit.readiness.cohesion).toBe(10.25);
 
             game.advancePhase();
             game.advancePhase();
@@ -362,7 +370,9 @@ describe('Gateway 3 - combat model acceptance tests', () => {
             expect(game.currentPlayer).toBe(Player.AXIS);
             expect(game.selectUnit(axisUnit.id)).toBe(true);
             expect(game.moveUnit(secondStep)).toBe(true);
-            expect(axisUnit.readiness).toEqual({ preparedness: 20, resources: 20, cohesion: 20 });
+            expect(axisUnit.readiness.preparedness).toBe(11);
+            expect(axisUnit.readiness.resources).toBeCloseTo(40 - 25 - 25 * 8 / 24);
+            expect(axisUnit.readiness.cohesion).toBe(10);
         });
 
         it('uses final movement state before combat is declared or resolved', () => {
@@ -416,7 +426,7 @@ describe('Gateway 3 - combat model acceptance tests', () => {
             const { own, intel } = enemyIntel(60);
             expect(own?.exactStrength).toBe(40);
             expect(own?.exactReadiness).toBe(100);
-            expect(own?.exactCommandControl).toBe(60);
+            expect(own?.exactCommandControl).toBe(80);
             expect(intel?.exactStrength).toBeUndefined();
             expect(intel?.exactReadiness).toBeUndefined();
             expect(intel?.exactCommandControl).toBeUndefined();
@@ -580,7 +590,7 @@ describe('Gateway 3 - combat model acceptance tests', () => {
             expect(game.units.has(target.id)).toBe(true);
         });
 
-        it('adds one movement point when crossing a river hex-side', () => {
+        it('adds two movement points when crossing a river hex-side', () => {
             const start = { q: 0, r: 0 };
             const target = { q: 1, r: 0 };
             const riverMap = new Map([[hexSideKey(start, target), 'river']] as const);
@@ -592,7 +602,7 @@ describe('Gateway 3 - combat model acceptance tests', () => {
             const attacker = unitNamed(game, 'Axis Corps');
 
             expect(game.selectUnit(attacker.id)).toBe(true);
-            expect(game.lastMoveCosts.get(hexKey(target))).toBe(2);
+            expect(game.lastMoveCosts.get(hexKey(target))).toBe(3);
         });
 
         it('only advances a winning attacker with enough remaining movement for the target hex', () => {
@@ -625,6 +635,7 @@ describe('Gateway 3 - combat model acceptance tests', () => {
             ]);
             const attacker = unitNamed(game, 'Axis Corps');
             const target = unitNamed(game, 'Soviet Corps');
+            game.map.get(hexKey(target.position))!.movementCost = 4;
 
             game.phase = TurnPhase.ATTACK;
             expect(game.recordAttack(attacker.id, target.id)).toBe(true);
@@ -632,7 +643,7 @@ describe('Gateway 3 - combat model acceptance tests', () => {
 
             expect(game.units.has(target.id)).toBe(false);
             expect(attacker.position).toEqual({ q: 1, r: 0 });
-            expect(attacker.readiness).toEqual({ preparedness: 99.75, resources: 99.75, cohesion: 99.75 });
+            expect(attacker.readiness).toEqual({ preparedness: 99.75, resources: 100, cohesion: 99.75 });
         });
 
         it('fills stacking slots with eligible attackers ranked by strongest combat value', () => {
@@ -716,7 +727,264 @@ describe('Gateway 5 - Supply rules acceptance tests', () => {
         );
     }
 
-    it('T5.1 <- AC1/AC6 - initializes carried stock and HQ capacity without exposing enemy stock', () => {
+    it('T6.1 <- AC2 - pays standing costs from Resources and penalizes only a shortfall', () => {
+        const exactGame = supplyState([
+            makeUnit({ readiness: { preparedness: 80, resources: 25, cohesion: 80 } }),
+        ]);
+        expect(unitNamed(exactGame, 'Test Corps').readiness).toEqual({
+            preparedness: 80, resources: 0, cohesion: 80,
+        });
+
+        const shortGame = supplyState([
+            makeUnit({ readiness: { preparedness: 80, resources: 20, cohesion: 80 } }),
+        ]);
+        expect(unitNamed(shortGame, 'Test Corps').readiness).toEqual({
+            preparedness: 70, resources: 0, cohesion: 75,
+        });
+    });
+
+    it('T6.2 <- AC1/AC4 - keeps HQ supply access for a movement phase that leaves C2 range', () => {
+        const game = supplyState([
+            makeUnit({ name: 'Axis HQ', type: UnitType.HEADQUARTERS, position: { q: 0, r: 0 } }),
+            makeUnit({ name: 'Axis Corps', position: { q: 4, r: 0 }, commandHqName: 'Axis HQ' }),
+        ]);
+        const hq = unitNamed(game, 'Axis HQ');
+        const corps = unitNamed(game, 'Axis Corps');
+
+        expect(game.selectUnit(corps.id)).toBe(true);
+        expect(game.moveUnit({ q: 6, r: 0 })).toBe(true);
+        expect(hq.supplyPoints).toBeCloseTo(150 - 3.5 - 3.5 * 2 / 6);
+        expect(corps.readiness.resources).toBe(100);
+        expect(corps.readiness.preparedness).toBe(99.875);
+        expect(corps.readiness.cohesion).toBe(99.875);
+    });
+
+    it('T6.3 <- AC1 - pays standing first and refills the lowest reserves with HQ stock', () => {
+        const game = supplyState([
+            makeUnit({ name: 'Axis HQ', type: UnitType.HEADQUARTERS, position: { q: 0, r: 0 }, supplyPoints: 8 }),
+            makeUnit({ name: 'First Corps', position: { q: 1, r: 0 }, readiness: { preparedness: 80, resources: 25, cohesion: 80 } }),
+            makeUnit({ name: 'Second Corps', position: { q: 2, r: 0 }, readiness: { preparedness: 80, resources: 25, cohesion: 80 } }),
+        ]);
+        expect(unitNamed(game, 'Axis HQ').supplyPoints).toBe(0);
+        expect(unitNamed(game, 'First Corps').readiness.resources).toBeCloseTo(25 + 100 / 14);
+        expect(unitNamed(game, 'Second Corps').readiness.resources).toBe(25);
+    });
+
+    it('T6.8 <- AC1/AC2 - prioritizes lower Resources and then unit ID for standing costs', () => {
+        const game = supplyState([
+            makeUnit({ name: 'Axis HQ', type: UnitType.HEADQUARTERS, position: { q: 0, r: 0 }, supplyPoints: 3.5 }),
+            makeUnit({ name: 'Higher Corps', position: { q: 3, r: 0 }, readiness: { preparedness: 80, resources: 20, cohesion: 80 } }),
+            makeUnit({ name: 'First Corps', position: { q: 1, r: 0 }, readiness: { preparedness: 80, resources: 0, cohesion: 80 } }),
+            makeUnit({ name: 'Second Corps', position: { q: 2, r: 0 }, readiness: { preparedness: 80, resources: 0, cohesion: 80 } }),
+        ]);
+        expect(unitNamed(game, 'First Corps').readiness).toEqual({ preparedness: 80, resources: 0, cohesion: 80 });
+        expect(unitNamed(game, 'Second Corps').readiness).toEqual({ preparedness: 70, resources: 0, cohesion: 75 });
+        expect(unitNamed(game, 'Higher Corps').readiness).toEqual({ preparedness: 70, resources: 0, cohesion: 75 });
+    });
+
+    it('T6.9 <- AC1/AC3 - freezes C2 before standing costs empty an HQ', () => {
+        const game = supplyState([
+            makeUnit({ name: 'Axis HQ', type: UnitType.HEADQUARTERS, position: { q: 0, r: 0 }, supplyPoints: 3.5 }),
+            makeUnit({ name: 'Axis Corps', position: { q: 4, r: 0 }, movement: 24, maxMovement: 24 }),
+        ]);
+        expect(unitNamed(game, 'Axis HQ').supplyPoints).toBe(0);
+        const corps = unitNamed(game, 'Axis Corps');
+        expect(game.getUnitMovementAllowance(corps)).toBe(24);
+        expect(game.getUnitIntelView(corps.id, Player.AXIS)?.exactCommandControl).toBe(100);
+        expect(game.getUnitIntelView(corps.id, Player.AXIS)?.command.commandStateLabel).toBe('In command range of Axis HQ (phase start)');
+        expect(game.getUnitIntelView(corps.id, Player.AXIS)?.command.commandRange).toBe(4);
+        expect(game.getUnitIntelView(corps.id, Player.AXIS)?.command.commandDistance).toBe(4);
+        expect(game.getUnitIntelView(corps.id, Player.AXIS)?.command.hqSupplyText).toBe('0/150');
+    });
+
+    it('T6.10 <- AC3/AC4 - does not advance farther than remaining effective movement', () => {
+        const game = supplyState([
+            makeUnit({ name: 'Axis Corps', position: { q: 0, r: 0 }, strength: 40 }),
+            makeUnit({ name: 'Soviet Corps', owner: Player.SOVIET, position: { q: 1, r: 0 }, strength: 10 }),
+        ]);
+        const attacker = unitNamed(game, 'Axis Corps');
+        const defender = unitNamed(game, 'Soviet Corps');
+        game.map.get(hexKey(defender.position))!.movementCost = 6;
+        expect(game.getUnitMovementAllowance(attacker)).toBe(5);
+        game.advancePhase();
+        expect(game.recordAttack(attacker.id, defender.id)).toBe(true);
+        game.advancePhase();
+        expect(game.units.has(defender.id)).toBe(false);
+        expect(attacker.position).toEqual({ q: 0, r: 0 });
+    });
+
+    it('T6.11 <- AC1 - displays Resources as the only carried supply and hides enemy supply', () => {
+        const game = supplyState([
+            makeUnit({ name: 'Axis Corps' }),
+            makeUnit({ name: 'Soviet Corps', owner: Player.SOVIET, position: { q: 5, r: 0 } }),
+        ]);
+        const axis = unitNamed(game, 'Axis Corps');
+        const soviet = unitNamed(game, 'Soviet Corps');
+        expect(axis.readiness.resources).toBe(75);
+        expect('carriedSupply' in axis).toBe(false);
+        expect(game.getUnitIntelView(axis.id, Player.AXIS)?.supplyText).toBe('75%');
+        expect(game.getUnitIntelView(soviet.id, Player.AXIS)?.supplyText).toBe('Unknown');
+    });
+
+    it('T6.12 <- AC3 - exposes the frozen combat strength until the next owner phase', () => {
+        const game = supplyState([
+            makeUnit({ name: 'Axis HQ', type: UnitType.HEADQUARTERS, position: { q: -1, r: 0 } }),
+            makeUnit({ name: 'Axis Corps' }),
+        ]);
+        const corps = unitNamed(game, 'Axis Corps');
+        expect(game.getUnitCombatStrength(corps)).toBe(40);
+        corps.readiness.preparedness = 10;
+        expect(game.getUnitCombatStrength(corps)).toBe(40);
+        game.advancePhase();
+        expect(game.getUnitCombatStrength(corps)).toBeLessThan(40);
+    });
+
+    it('T6.13 <- AC2 - eliminates combatants whose shortfall penalty would go below zero', () => {
+        const attackerGame = supplyState([
+            makeUnit({ name: 'Axis Corps', movement: 0, readiness: { preparedness: 9, resources: 100, cohesion: 20 } }),
+            makeUnit({ name: 'Soviet Corps', owner: Player.SOVIET, position: { q: 1, r: 0 }, strength: 10 }),
+        ]);
+        const attacker = unitNamed(attackerGame, 'Axis Corps');
+        const defender = unitNamed(attackerGame, 'Soviet Corps');
+        attackerGame.advancePhase();
+        expect(attackerGame.recordAttack(attacker.id, defender.id)).toBe(true);
+        attackerGame.advancePhase();
+        expect(attackerGame.units.has(attacker.id)).toBe(false);
+
+        const defenderGame = supplyState([
+            makeUnit({ name: 'Axis Corps', movement: 0 }),
+            makeUnit({ name: 'Soviet Corps', owner: Player.SOVIET, position: { q: 1, r: 0 }, readiness: { preparedness: 9, resources: 0, cohesion: 20 } }),
+        ]);
+        const winningAttacker = unitNamed(defenderGame, 'Axis Corps');
+        const eliminatedDefender = unitNamed(defenderGame, 'Soviet Corps');
+        defenderGame.advancePhase();
+        expect(defenderGame.recordAttack(winningAttacker.id, eliminatedDefender.id)).toBe(true);
+        defenderGame.advancePhase();
+        expect(defenderGame.units.has(eliminatedDefender.id)).toBe(false);
+        expect(defenderGame.units.has(winningAttacker.id)).toBe(true);
+    });
+
+    it('T6.14 <- AC5 - keeps combat-phase recovery when the enemy later attacks', () => {
+        const game = supplyState([
+            makeUnit({ name: 'Axis HQ', type: UnitType.HEADQUARTERS, position: { q: -1, r: 0 } }),
+            makeUnit({ name: 'Axis Corps', readiness: { preparedness: 80, resources: 100, cohesion: 80 } }),
+            makeUnit({ name: 'Soviet Corps', owner: Player.SOVIET, position: { q: 2, r: 0 }, strength: 10 }),
+        ]);
+        const defender = unitNamed(game, 'Axis Corps');
+        const attacker = unitNamed(game, 'Soviet Corps');
+        defender.readiness.preparedness = 60;
+        defender.readiness.cohesion = 60;
+        expect(game.selectUnit(defender.id)).toBe(true);
+        expect(game.moveUnit({ q: 1, r: 0 })).toBe(true);
+        game.advancePhase();
+        expect(defender.readiness.preparedness).toBe(59.9375);
+        game.advancePhase();
+        expect(defender.readiness.preparedness).toBe(69.9375);
+        expect(defender.readiness.cohesion).toBe(64.9375);
+        game.advancePhase();
+        expect(game.recordAttack(attacker.id, defender.id)).toBe(true);
+        game.advancePhase();
+        expect(defender.readiness.preparedness).toBe(69.9375);
+        expect(defender.readiness.cohesion).toBe(64.9375);
+    });
+
+    it('T6.15 <- AC2/AC5 - permits exact-zero penalties and never lowers values during recovery', () => {
+        const exactGame = supplyState([
+            makeUnit({ readiness: { preparedness: 10, resources: 0, cohesion: 5 } }),
+        ]);
+        expect(unitNamed(exactGame, 'Test Corps').readiness).toEqual({ preparedness: 0, resources: 0, cohesion: 0 });
+
+        const game = supplyState([
+            makeUnit({ name: 'Axis HQ', type: UnitType.HEADQUARTERS, position: { q: -1, r: 0 } }),
+            makeUnit({ name: 'Axis Corps', readiness: { preparedness: 70, resources: 100, cohesion: 70 } }),
+        ]);
+        const corps = unitNamed(game, 'Axis Corps');
+        corps.readiness.preparedness = 75;
+        corps.readiness.cohesion = 75;
+        game.advancePhase();
+        expect(corps.readiness.preparedness).toBe(75);
+        expect(corps.readiness.cohesion).toBe(75);
+    });
+
+    it('T6.16 <- AC5 - allows an inactive HQ to recover within its scenario-start limits', () => {
+        const game = supplyState([
+            makeUnit({ name: 'Axis HQ', type: UnitType.HEADQUARTERS, readiness: { preparedness: 80, resources: 100, cohesion: 80 } }),
+        ]);
+        const hq = unitNamed(game, 'Axis HQ');
+        hq.readiness.preparedness = 50;
+        hq.readiness.cohesion = 50;
+        game.advancePhase();
+        expect(hq.readiness.preparedness).toBe(60);
+        expect(hq.readiness.cohesion).toBe(55);
+        game.advancePhase();
+        expect(hq.readiness.preparedness).toBe(70);
+        expect(hq.readiness.cohesion).toBe(60);
+    });
+
+    it('T6.4 <- AC2/AC3 - applies an attack shortfall to the frozen combat snapshot', () => {
+        const game = supplyState([
+            makeUnit({ name: 'Axis Corps', position: { q: 0, r: 0 }, movement: 0, maxMovement: 6 }),
+            makeUnit({ name: 'Soviet Corps', owner: Player.SOVIET, position: { q: 1, r: 0 }, strength: 10 }),
+        ]);
+        const attacker = unitNamed(game, 'Axis Corps');
+        const target = unitNamed(game, 'Soviet Corps');
+        game.advancePhase();
+        expect(game.recordAttack(attacker.id, target.id)).toBe(true);
+        const [message] = game.advancePhase();
+
+        expect(attacker.readiness).toEqual({ preparedness: 90, resources: 0, cohesion: 95 });
+        const combined = Number(message.match(/\(([\d.]+) >/ )?.[1]);
+        expect(combined).toBeCloseTo(36.974575);
+    });
+
+    it('T6.7 <- AC2/AC3 - applies defensive shortfalls to the last owner combat snapshot', () => {
+        const game = supplyState([
+            makeUnit({ name: 'Axis Corps', position: { q: 0, r: 0 }, readiness: { preparedness: 100, resources: 25, cohesion: 100 } }),
+            makeUnit({ name: 'Soviet Corps', owner: Player.SOVIET, position: { q: 1, r: 0 }, strength: 10 }),
+        ]);
+        const defender = unitNamed(game, 'Axis Corps');
+        const attacker = unitNamed(game, 'Soviet Corps');
+        game.advancePhase();
+        game.advancePhase();
+        game.advancePhase();
+        expect(game.recordAttack(attacker.id, defender.id)).toBe(true);
+        const [message] = game.advancePhase();
+
+        expect(defender.readiness).toEqual({ preparedness: 80, resources: 0, cohesion: 90 });
+        const targetStrength = Number(message.match(/< ([\d.]+)\)/)?.[1]);
+        expect(targetStrength).toBeCloseTo(31.3227);
+    });
+
+    it('T6.5 <- AC2 - eliminates an unpaid standing unit and refuses an unaffordable move', () => {
+        const eliminated = supplyState([
+            makeUnit({ readiness: { preparedness: 9, resources: 0, cohesion: 10 } }),
+        ]);
+        expect(eliminated.getPlayerUnits(Player.AXIS)).toHaveLength(0);
+
+        const game = supplyState([
+            makeUnit({ readiness: { preparedness: 9, resources: 25, cohesion: 10 } }),
+        ]);
+        const corps = unitNamed(game, 'Test Corps');
+        expect(game.selectUnit(corps.id)).toBe(true);
+        expect(game.moveUnit({ q: 1, r: 0 })).toBe(false);
+        expect(corps.readiness).toEqual({ preparedness: 9, resources: 0, cohesion: 10 });
+    });
+
+    it('T6.6 <- AC5 - restores inactive supplied units in each phase up to scenario values', () => {
+        const game = supplyState([
+            makeUnit({ name: 'Axis HQ', type: UnitType.HEADQUARTERS, position: { q: 0, r: 0 } }),
+            makeUnit({ name: 'Axis Corps', position: { q: 1, r: 0 }, readiness: { preparedness: 70, resources: 100, cohesion: 70 } }),
+        ]);
+        const corps = unitNamed(game, 'Axis Corps');
+        corps.readiness.preparedness = 40;
+        corps.readiness.cohesion = 50;
+        game.advancePhase();
+        expect(corps.readiness).toEqual({ preparedness: 50, resources: 100, cohesion: 55 });
+        game.advancePhase();
+        expect(corps.readiness).toEqual({ preparedness: 60, resources: 100, cohesion: 60 });
+    });
+
+    it('T5.1 <- AC1/AC6 - initializes Resources and HQ capacity without exposing enemy stock', () => {
         const game = supplyState([
             makeUnit({ name: 'Axis HQ', type: UnitType.HEADQUARTERS, hqSymbol: 'A', position: { q: -1, r: 0 } }),
             makeUnit({ name: 'Axis Corps', commandHqName: 'Axis HQ' }),
@@ -728,18 +996,14 @@ describe('Gateway 5 - Supply rules acceptance tests', () => {
 
         expect(hq.supplyPoints).toBe(146.5);
         expect(hq.maxSupplyPoints).toBe(150);
-        expect(hq.supplyRange).toBe(3);
-        expect(hq.carriedSupply).toBe(0);
         expect(game.getUnitIntelView(hq.id, Player.AXIS)?.supplyText).toBe('Not carried');
-        expect(axis.carriedSupply).toBe(14);
-        expect(axis.maxCarriedSupply).toBe(14);
+        expect(axis.readiness.resources).toBe(100);
         expect(axis.motorization).toBe(0);
-        expect(game.getUnitIntelView(axis.id, Player.AXIS)?.supplyText).toBe('14/14');
+        expect(game.getUnitIntelView(axis.id, Player.AXIS)?.supplyText).toBe('100%');
         expect(game.getUnitCommandView(axis).commandRange).toBe(4);
 
         const enemyIntel = game.getUnitIntelView(soviet.id, Player.AXIS);
         expect(enemyIntel?.supplyText).toBe('Unknown');
-        expect(enemyIntel?.outOfSupply).toBeUndefined();
         hq.supplyPoints = 0;
         expect(game.getUnitCommandView(axis).commandRange).toBe(2);
     });
@@ -757,24 +1021,26 @@ describe('Gateway 5 - Supply rules acceptance tests', () => {
         expect(game.moveUnit({ q: 3, r: 0 })).toBe(true);
 
         expect(corps.position).toEqual({ q: 3, r: 0 });
-        expect(corps.carriedSupply).toBe(14);
+        expect(corps.readiness.resources).toBe(100);
         expect(hq.supplyPoints).toBeCloseTo(143.875);
     });
 
-    it('T5.3 <- AC2 - charges an out-of-range move to carried stock even when it enters range', () => {
+    it('T5.3 <- AC2 - charges Resources for a move starting outside C2 range', () => {
         const game = supplyState([
             makeUnit({ name: 'Axis HQ', type: UnitType.HEADQUARTERS, hqSymbol: 'A', position: { q: 0, r: 0 } }),
-            makeUnit({ name: 'Axis Corps', position: { q: 4, r: 0 }, commandHqName: 'Axis HQ' }),
+            makeUnit({ name: 'Axis Corps', position: { q: 5, r: 0 }, commandHqName: 'Axis HQ' }),
         ]);
         const hq = unitNamed(game, 'Axis HQ');
         const corps = unitNamed(game, 'Axis Corps');
 
-        expect(corps.carriedSupply).toBe(10.5);
+        expect(corps.readiness.resources).toBe(75);
         expect(game.selectUnit(corps.id)).toBe(true);
-        expect(game.moveUnit({ q: 3, r: 0 })).toBe(true);
+        expect(game.moveUnit({ q: 4, r: 0 })).toBe(true);
 
-        expect(corps.carriedSupply).toBeCloseTo(10.5 - (3.5 / 6));
+        expect(corps.readiness.resources).toBeCloseTo(75 - 25 / 6);
         expect(hq.supplyPoints).toBe(150);
+        game.advancePhase();
+        expect(corps.readiness.resources).toBe(100);
     });
 
     it('T5.4 <- AC2 - falls back to carried stock when the in-range HQ cannot cover a movement cost', () => {
@@ -790,84 +1056,69 @@ describe('Gateway 5 - Supply rules acceptance tests', () => {
         expect(game.moveUnit({ q: 6, r: 0 })).toBe(true);
 
         expect(hq.supplyPoints).toBe(0);
-        expect(corps.carriedSupply).toBeCloseTo(11.5);
-        expect(corps.outOfSupply).toBe(false);
+        expect(corps.readiness.resources).toBeCloseTo(100 - 100 * 2.5 / 14);
     });
 
-    it('T5.5 <- AC2/AC3 - charges attack and defense costs and applies OOS strength in that battle', () => {
+    it('T5.5 <- AC2/AC3 - charges attack and defense Resources and applies shortfall penalties', () => {
         const game = supplyState([
-            makeUnit({ name: 'Axis Corps', position: { q: 0, r: 0 }, strength: 40 }),
+            makeUnit({ name: 'Axis Corps', position: { q: 0, r: 0 }, strength: 40, movement: 0 }),
             makeUnit({ name: 'Soviet Corps', owner: Player.SOVIET, position: { q: 1, r: 0 }, strength: 30 }),
         ]);
         const attacker = unitNamed(game, 'Axis Corps');
         const defender = unitNamed(game, 'Soviet Corps');
 
-        expect(attacker.carriedSupply).toBe(10.5);
-        expect(defender.carriedSupply).toBe(14);
-        game.phase = TurnPhase.ATTACK;
+        expect(attacker.readiness.resources).toBe(75);
+        expect(defender.readiness.resources).toBe(100);
+        game.advancePhase();
         expect(game.recordAttack(attacker.id, defender.id)).toBe(true);
         game.advancePhase();
 
-        expect(attacker.carriedSupply).toBe(0);
-        expect(attacker.outOfSupply).toBe(true);
-        expect(game.getUnitCombatStrength(attacker)).toBe(20);
-        expect(defender.carriedSupply).toBe(3.5);
-        expect(game.units.has(attacker.id)).toBe(false);
-        expect(game.units.has(defender.id)).toBe(true);
+        expect(attacker.readiness).toEqual({ preparedness: 90, resources: 0, cohesion: 95 });
+        expect(defender.readiness.resources).toBe(50);
+        expect(game.units.has(attacker.id)).toBe(true);
+        expect(game.units.has(defender.id)).toBe(false);
     });
 
-    it('T5.6 <- AC3/AC4 - applies repeated OOS Readiness loss at post-movement checks but not at exact zero', () => {
-        const exactZeroGame = supplyState([
-            makeUnit({ carriedSupply: 3.5, readiness: { preparedness: 80, resources: 80, cohesion: 80 } }),
+    it('T5.6 <- AC2 - an attack that exactly exhausts Resources has no shortfall penalty', () => {
+        const game = supplyState([
+            makeUnit({ name: 'Axis HQ', type: UnitType.HEADQUARTERS, position: { q: -4, r: 0 } }),
+            makeUnit({ name: 'Axis Corps', position: { q: 0, r: 0 } }),
+            makeUnit({ name: 'Soviet Corps', owner: Player.SOVIET, position: { q: 2, r: 0 }, strength: 10 }),
         ]);
-        const exactZeroUnit = unitNamed(exactZeroGame, 'Test Corps');
-        expect(exactZeroUnit.carriedSupply).toBe(0);
-        expect(exactZeroUnit.outOfSupply).toBe(false);
-        exactZeroGame.advancePhase();
-        expect(exactZeroUnit.readiness).toEqual({ preparedness: 80, resources: 80, cohesion: 80 });
-
-        const outOfSupplyGame = supplyState([
-            makeUnit({ carriedSupply: 2, readiness: { preparedness: 80, resources: 80, cohesion: 80 } }),
-        ]);
-        const outOfSupplyUnit = unitNamed(outOfSupplyGame, 'Test Corps');
-        expect(outOfSupplyUnit.outOfSupply).toBe(true);
-        expect(outOfSupplyGame.getUnitIntelView(outOfSupplyUnit.id, Player.AXIS)?.supplyText).toBe('0/14 (Out of Supply)');
-        outOfSupplyGame.advancePhase();
-        expect(outOfSupplyUnit.readiness).toEqual({ preparedness: 77, resources: 77, cohesion: 77 });
-
-        outOfSupplyGame.advancePhase();
-        outOfSupplyGame.advancePhase();
-        outOfSupplyGame.advancePhase();
-        outOfSupplyGame.advancePhase();
-        expect(outOfSupplyGame.currentPlayer).toBe(Player.AXIS);
-        outOfSupplyGame.advancePhase();
-        expect(outOfSupplyUnit.readiness).toEqual({ preparedness: 68, resources: 68, cohesion: 68 });
+        const attacker = unitNamed(game, 'Axis Corps');
+        const defender = unitNamed(game, 'Soviet Corps');
+        game.map.get(hexKey(defender.position))!.movementCost = 6;
+        expect(game.selectUnit(attacker.id)).toBe(true);
+        expect(game.moveUnit({ q: 1, r: 0 })).toBe(true);
+        game.advancePhase();
+        expect(attacker.readiness.resources).toBe(100);
+        expect(game.recordAttack(attacker.id, defender.id)).toBe(true);
+        game.advancePhase();
+        expect(attacker.readiness).toEqual({ preparedness: 99.9375, resources: 0, cohesion: 99.9375 });
     });
 
-    it('T5.7 <- AC4/AC5 - refills HQ capacity and prioritizes the unit with the least carried stock', () => {
+    it('T5.7 <- AC1 - refills unit Resources at its next owner phase, not during the opponent phase', () => {
         const game = supplyState([
             makeUnit({ name: 'Axis HQ', type: UnitType.HEADQUARTERS, hqSymbol: 'A', position: { q: 0, r: 0 }, maxSupplyPoints: 5 }),
-            makeUnit({ name: 'Low Supply Corps', position: { q: 1, r: 0 }, commandHqName: 'Axis HQ' }),
-            makeUnit({ name: 'Higher Supply Corps', position: { q: 2, r: 0 }, commandHqName: 'Axis HQ' }),
+            makeUnit({ name: 'Axis Corps', position: { q: 1, r: 0 }, commandHqName: 'Axis HQ' }),
         ]);
         const hq = unitNamed(game, 'Axis HQ');
-        const lowSupply = unitNamed(game, 'Low Supply Corps');
-        const higherSupply = unitNamed(game, 'Higher Supply Corps');
-        lowSupply.carriedSupply = 2;
-        lowSupply.outOfSupply = true;
-        higherSupply.carriedSupply = 5;
+        const corps = unitNamed(game, 'Axis Corps');
+        corps.readiness.resources = 0;
         hq.supplyPoints = 0;
         game.phase = TurnPhase.ATTACK;
         game.advancePhase();
 
+        expect(hq.supplyPoints).toBe(5);
+        expect(corps.readiness.resources).toBe(0);
+        game.advancePhase();
+        game.advancePhase();
         expect(hq.supplyPoints).toBe(0);
-        expect(lowSupply.carriedSupply).toBe(7);
-        expect(lowSupply.outOfSupply).toBe(false);
-        expect(higherSupply.carriedSupply).toBe(5);
+        expect(corps.readiness.resources).toBeCloseTo(100 * 1.5 / 14);
     });
 
-    it('T5.9 <- AC3 - keeps OOS combat strength at a minimum of one', () => {
-        const game = supplyState([makeUnit({ strength: 1, outOfSupply: true })]);
+    it('T5.9 <- AC3 - keeps combat strength at a minimum of one', () => {
+        const game = supplyState([makeUnit({ owner: Player.SOVIET, strength: 1, readiness: { preparedness: 0, resources: 0, cohesion: 0 } })]);
         const unit = unitNamed(game, 'Test Corps');
 
         expect(game.getUnitCombatStrength(unit)).toBe(1);
@@ -924,17 +1175,17 @@ describe('Gateway 6 - OOB assessment acceptance tests', () => {
 
             const name = unit.name ?? '';
             if (unit.type === UnitType.HEADQUARTERS) {
-                expect(unit.movement, name).toBe(2);
+                expect(unit.movement, name).toBe(10);
             } else if (/cavalry|\bcav\b/i.test(name)) {
-                expect(unit.movement, name).toBe(5);
+                expect(unit.movement, name).toBe(22);
             } else if (unit.type === UnitType.INFANTRY) {
-                expect(unit.movement, name).toBe(unit.motorization! <= 0.2 ? 2 : 3);
+                expect(unit.movement, name).toBe(unit.motorization! <= 0.2 ? 10 : 14);
             } else if (/mechanis|motorized rifle/i.test(name)) {
-                expect(unit.movement, name).toBe(unit.motorization! <= 0.6 ? 4 : 5);
+                expect(unit.movement, name).toBe(unit.motorization! <= 0.6 ? 18 : 22);
             } else if (unit.owner === Player.AXIS && name === 'XLVIII Mot Corps') {
-                expect(unit.movement, name).toBe(4);
+                expect(unit.movement, name).toBe(18);
             } else {
-                expect(unit.movement, name).toBe(unit.motorization! <= 0.8 ? 5 : 6);
+                expect(unit.movement, name).toBe(unit.motorization! <= 0.8 ? 22 : 26);
             }
         }
     });
@@ -942,11 +1193,11 @@ describe('Gateway 6 - OOB assessment acceptance tests', () => {
     it('T6.4 <- AC2/AC4 - differentiates Axis motorized corps by subordinate division mix', () => {
         const profiles = new Map(units.map(unit => [`${unit.owner}:${unit.name}`, unit]));
         const expected = [
-            { name: 'XXIV Mot Corps', motorization: 0.9, movement: 6 },
-            { name: 'XLI Mot Corps', motorization: 0.8, movement: 5 },
-            { name: 'LVI Mot Corps', motorization: 0.8, movement: 5 },
-            { name: 'XLVIII Mot Corps', motorization: 0.7, movement: 4 },
-            { name: 'XXXIX Mot Corps', motorization: 0.9, movement: 6 },
+            { name: 'XXIV Mot Corps', motorization: 0.9, movement: 26 },
+            { name: 'XLI Mot Corps', motorization: 0.8, movement: 22 },
+            { name: 'LVI Mot Corps', motorization: 0.8, movement: 22 },
+            { name: 'XLVIII Mot Corps', motorization: 0.7, movement: 18 },
+            { name: 'XXXIX Mot Corps', motorization: 0.9, movement: 26 },
         ];
 
         for (const profile of expected) {
@@ -994,7 +1245,7 @@ describe('Gateway 6 - OOB assessment acceptance tests', () => {
         for (const unit of mechanized) {
             const isFullyFormed = fullyFormed.has(unit.name ?? '');
             expect(unit.motorization, unit.name).toBe(isFullyFormed ? 0.7 : 0.6);
-            expect(unit.movement, unit.name).toBe(isFullyFormed ? 5 : 4);
+            expect(unit.movement, unit.name).toBe(isFullyFormed ? 22 : 18);
             const row = report.split('\n').find(line => line.startsWith(`| ${unit.name} | soviet |`));
             expect(row, `${unit.name} report row`).toContain('[S12](#s12)');
             expect(row, `${unit.name} report row`).toContain('[S13](#s13)');
@@ -1080,8 +1331,14 @@ describe('Gateway 6 - OOB assessment acceptance tests', () => {
         const corps = unitNamed(game, 'Test Corps');
 
         expect(game.getUnitCommandControl(armyGroup)).toBe(90);
-        expect(game.getUnitCommandControl(army)).toBe(70);
-        expect(game.getUnitCommandControl(corps)).toBe(70);
+        expect(game.getUnitCommandControl(army)).toBe(80);
+        expect(game.getUnitCommandControl(corps)).toBe(100);
+
+        const distantArmy = makeState([
+            makeUnit({ name: 'Distant Army Group', type: UnitType.HEADQUARTERS, position: { q: -5, r: 0 }, commandControl: 90 }),
+            makeUnit({ name: 'Distant Army', type: UnitType.HEADQUARTERS, position: { q: 5, r: 0 }, parentHqName: 'Distant Army Group', commandControl: 70 }),
+        ]);
+        expect(distantArmy.getUnitCommandControl(unitNamed(distantArmy, 'Distant Army'))).toBe(80);
 
         const setupAgc = units.find(unit => unit.name === 'AGC HQ' && unit.owner === Player.AXIS);
         const setupArmy = units.find(unit => unit.name === '9th Army HQ' && unit.owner === Player.AXIS);
@@ -1089,6 +1346,22 @@ describe('Gateway 6 - OOB assessment acceptance tests', () => {
         expect(setupArmy?.parentHqName).toBe('AGC HQ');
 
         corps.position = { q: 5, r: 0 };
-        expect(game.getUnitCommandControl(corps)).toBe(45);
+        expect(game.getUnitCommandControl(corps)).toBe(75);
+
+        const armyBelowParent = makeState([
+            makeUnit({ name: 'Army Group Lower', type: UnitType.HEADQUARTERS, position: { q: -1, r: 0 }, commandControl: 60 }),
+            makeUnit({ name: 'Army Higher', type: UnitType.HEADQUARTERS, position: { q: 0, r: 0 }, parentHqName: 'Army Group Lower', commandControl: 70 }),
+            makeUnit({ name: 'Low Corps', position: { q: 1, r: 0 }, commandHqName: 'Army Higher', commandControl: 50 }),
+        ]);
+        expect(unitNamed(armyBelowParent, 'Low Corps').commandControl).toBe(50);
+        expect(armyBelowParent.getUnitCommandControl(unitNamed(armyBelowParent, 'Low Corps'))).toBe(60);
+
+        const armyLiftedByParent = makeState([
+            makeUnit({ name: 'Army Group Higher', type: UnitType.HEADQUARTERS, position: { q: -1, r: 0 }, commandControl: 90 }),
+            makeUnit({ name: 'Army Lifted', type: UnitType.HEADQUARTERS, position: { q: 0, r: 0 }, parentHqName: 'Army Group Higher', commandControl: 70 }),
+            makeUnit({ name: 'Lifted Corps', position: { q: 1, r: 0 }, commandHqName: 'Army Lifted', commandControl: 50 }),
+        ]);
+        expect(armyLiftedByParent.getUnitCommandControl(unitNamed(armyLiftedByParent, 'Army Lifted'))).toBe(80);
+        expect(armyLiftedByParent.getUnitCommandControl(unitNamed(armyLiftedByParent, 'Lifted Corps'))).toBe(65);
     });
 });

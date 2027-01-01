@@ -5,80 +5,80 @@
       "owner": "axis",
       "position": { "q": -15, "r": 2 },
       "strength": 40,
-      "movement": 6,
-      "maxMovement": 6
+      "movement": 26,
+      "maxMovement": 26
     },
     {
       "type": "armor",
       "owner": "axis",
       "position": { "q": -15, "r": 3 },
       "strength": 42,
-      "movement": 6,
-      "maxMovement": 6
+      "movement": 26,
+      "maxMovement": 26
     },
     {
       "type": "infantry",
       "owner": "axis",
       "position": { "q": -15, "r": 4 },
       "strength": 34,
-      "movement": 4,
-      "maxMovement": 4
+      "movement": 18,
+      "maxMovement": 18
     },
     {
       "type": "infantry",
       "owner": "axis",
       "position": { "q": -15, "r": 5 },
       "strength": 31,
-      "movement": 4,
-      "maxMovement": 4
+      "movement": 18,
+      "maxMovement": 18
     },
     {
       "type": "headquarters",
       "owner": "axis",
       "position": { "q": -15, "r": 6 },
       "strength": 23,
-      "movement": 3,
-      "maxMovement": 3
+      "movement": 14,
+      "maxMovement": 14
     },
     {
       "type": "armor",
       "owner": "soviet",
       "position": { "q": -3, "r": 0 },
       "strength": 30,
-      "movement": 5,
-      "maxMovement": 5
+      "movement": 22,
+      "maxMovement": 22
     },
     {
       "type": "infantry",
       "owner": "soviet",
       "position": { "q": -12, "r": 3 },
       "strength": 32,
-      "movement": 3,
-      "maxMovement": 3
+      "movement": 14,
+      "maxMovement": 14
     },
     {
       "type": "infantry",
       "owner": "soviet",
       "position": { "q": -12, "r": 4 },
       "strength": 24,
-      "movement": 3,
-      "maxMovement": 3
+      "movement": 14,
+      "maxMovement": 14
     },
     {
       "type": "infantry",
       "owner": "soviet",
       "position": { "q": -12, "r": 5 },
       "strength": 21,
-      "movement": 3,
-      "maxMovement": 3
+      "movement": 14,
+      "maxMovement": 14
     },
     {
       "type": "headquarters",
       "owner": "soviet",
       "position": { "q": -1, "r": 0 },
       "strength": 23,
-      "movement": 3,
-      "maxMovement": 3
+      "movement": 14,
+      "maxMovement": 14
     }
   ]
 }

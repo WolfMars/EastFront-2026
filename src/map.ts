@@ -182,12 +182,12 @@ const TERRAIN_COLORS: Record<TerrainType, string> = {
 };
 
 const TERRAIN_MOVEMENT_COST: Record<TerrainType, number> = {
-    [TerrainType.CLEAR]: 1,
-    [TerrainType.FOREST]: 2,
-    [TerrainType.MOUNTAIN]: 3,
-    [TerrainType.MARSHLAND]: 4,
+    [TerrainType.CLEAR]: 4,
+    [TerrainType.FOREST]: 6,
+    [TerrainType.MOUNTAIN]: 8,
+    [TerrainType.MARSHLAND]: 10,
     [TerrainType.WATER]: 99,
-    [TerrainType.CITY]: 1,
+    [TerrainType.CITY]: 4,
 };
 
 const TERRAIN_DISPLAY_NAME: Record<TerrainType, string> = {

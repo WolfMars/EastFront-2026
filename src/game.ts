@@ -109,8 +109,7 @@ export function getIntelAgeLabel(currentTurn: number, lastObservedTurn: number):
 const COMMAND_RANGE_WITH_SUPPLY = 4;
 const COMMAND_RANGE_WITHOUT_SUPPLY = 2;
 const DEFAULT_HQ_SUPPLY_POINTS = 150;
-const DEFAULT_HQ_SUPPLY_RANGE = 3;
-const DEFAULT_CARRIED_SUPPLY = 14;
+const SUPPLY_POINTS_PER_FULL_RESERVE = 14;
 const STANDING_SUPPLY_COST = 3.5;
 const FULL_MOVEMENT_SUPPLY_COST = 3.5;
 const ATTACK_SUPPLY_COST = 14;
@@ -142,7 +141,6 @@ export interface UnitIntelView {
     intelAgeLabel: string;
     movementText: string;
     supplyText: string;
-    outOfSupply?: boolean;
     strengthEstimate?: NumericEstimate;
     readinessEstimate?: NumericEstimate;
     commandControlEstimate?: NumericEstimate;
@@ -174,11 +172,7 @@ export interface Unit {
     independent?: boolean;
     supplyPoints: number;
     maxSupplyPoints: number;
-    supplyRange: number;
-    carriedSupply: number;
-    maxCarriedSupply: number;
     motorization: number;
-    outOfSupply: boolean;
 }
 
 export interface SetupUnitData {
@@ -200,11 +194,7 @@ export interface SetupUnitData {
     independent?: boolean;
     supplyPoints?: number;
     maxSupplyPoints?: number;
-    supplyRange?: number;
-    carriedSupply?: number;
-    maxCarriedSupply?: number;
     motorization?: number;
-    outOfSupply?: boolean;
 }
 
 export interface GameSetupData {
@@ -234,6 +224,13 @@ export class GameState {
     private riverSideMap: HexSideMap;
     private movementPhaseAllowances: Map<string, number> = new Map();
     private movementReadinessLossRates: Map<string, number> = new Map();
+    private unitsMovedThisTurn: Set<string> = new Set();
+    private phaseSupplyHeadquarters: Map<string, string | undefined> = new Map();
+    private phaseCommandControl: Map<string, number> = new Map();
+    private phaseCommandViews: Map<string, UnitCommandView> = new Map();
+    private combatSnapshots: Map<string, { readiness: UnitReadiness; commandControl: number }> = new Map();
+    private initialReadiness: Map<string, UnitReadiness> = new Map();
+    private unitsFoughtThisPhase: Set<string> = new Set();
 
     constructor(map: Map<string, Hex>, setupData: GameSetupData = defaultSetupData as GameSetupData, riverSideMap: HexSideMap = new Map()) {
         this.map = map;
@@ -241,6 +238,8 @@ export class GameState {
         this.riverSideMap = riverSideMap;
         this.initializeUnits();
         this.assignCommandHeadquarters();
+        this.captureSupplyAccess(Player.SOVIET);
+        this.captureCombatSnapshots(Player.SOVIET);
         this.beginMovementPhase();
     }
 
@@ -272,11 +271,7 @@ export class GameState {
                 independent: unitData.independent,
                 supplyPoints: unitData.supplyPoints,
                 maxSupplyPoints: unitData.maxSupplyPoints,
-                supplyRange: unitData.supplyRange,
-                carriedSupply: unitData.carriedSupply,
-                maxCarriedSupply: unitData.maxCarriedSupply,
                 motorization: unitData.motorization,
-                outOfSupply: unitData.outOfSupply,
             });
         });
     }
@@ -300,16 +295,11 @@ export class GameState {
         independent?: boolean;
         supplyPoints?: number;
         maxSupplyPoints?: number;
-        supplyRange?: number;
-        carriedSupply?: number;
-        maxCarriedSupply?: number;
         motorization?: number;
-        outOfSupply?: boolean;
     }): void {
         const id = `${props.owner}-${this.units.size}`;
         const isHeadquarters = props.type === UnitType.HEADQUARTERS;
         const maxSupplyPoints = isHeadquarters ? (props.maxSupplyPoints ?? DEFAULT_HQ_SUPPLY_POINTS) : 0;
-        const maxCarriedSupply = isHeadquarters ? 0 : (props.maxCarriedSupply ?? DEFAULT_CARRIED_SUPPLY);
         this.units.set(id, {
             id,
             name: props.name,
@@ -330,12 +320,9 @@ export class GameState {
             independent: props.independent ?? false,
             supplyPoints: isHeadquarters ? Math.max(0, Math.min(maxSupplyPoints, props.supplyPoints ?? maxSupplyPoints)) : 0,
             maxSupplyPoints,
-            supplyRange: isHeadquarters ? Math.max(0, Math.round(props.supplyRange ?? DEFAULT_HQ_SUPPLY_RANGE)) : 0,
-            carriedSupply: isHeadquarters ? 0 : Math.max(0, Math.min(maxCarriedSupply, props.carriedSupply ?? maxCarriedSupply)),
-            maxCarriedSupply,
             motorization: isHeadquarters ? 0 : Math.max(0, Math.min(1, props.motorization ?? 0)),
-            outOfSupply: isHeadquarters ? false : (props.outOfSupply ?? false),
         });
+        this.initialReadiness.set(id, { ...this.units.get(id)!.readiness });
     }
 
     private assignCommandHeadquarters(): void {
@@ -505,23 +492,26 @@ export class GameState {
         };
     }
 
-    private getUnitSupplyHeadquarters(unit: Unit): Unit | undefined {
-        if (unit.type === UnitType.HEADQUARTERS) return undefined;
-        const hq = this.getCommandHeadquarters(unit);
-        if (!hq) return undefined;
-
-        const distance = hexDistance(
-            axialToCube(unit.position.q, unit.position.r),
-            axialToCube(hq.position.q, hq.position.r),
-        );
-        return distance <= hq.supplyRange ? hq : undefined;
+    private getPhaseSupplyHeadquarters(unit: Unit): Unit | undefined {
+        const command = this.getUnitCommandView(unit);
+        const hqId = this.phaseSupplyHeadquarters.has(unit.id)
+            ? this.phaseSupplyHeadquarters.get(unit.id)
+            : (command.inCommandRange ? command.commandHqId : undefined);
+        return hqId ? this.units.get(hqId) : undefined;
     }
 
-    private consumeUnitSupply(unit: Unit, cost: number): void {
-        if (unit.type === UnitType.HEADQUARTERS || cost <= 0) return;
+    private hasSupplyShortfall(unit: Unit, cost: number): boolean {
+        if (unit.type === UnitType.HEADQUARTERS) return false;
+        const hq = this.getPhaseSupplyHeadquarters(unit);
+        const available = (hq?.supplyPoints ?? 0) + unit.readiness.resources * SUPPLY_POINTS_PER_FULL_RESERVE / 100;
+        return cost - available > 1e-9;
+    }
+
+    private consumeUnitSupply(unit: Unit, cost: number): boolean {
+        if (unit.type === UnitType.HEADQUARTERS || cost <= 0) return false;
 
         let remaining = cost;
-        const hq = this.getUnitSupplyHeadquarters(unit);
+        const hq = this.getPhaseSupplyHeadquarters(unit);
         if (hq) {
             const fromHq = Math.min(hq.supplyPoints, remaining);
             hq.supplyPoints -= fromHq;
@@ -529,15 +519,17 @@ export class GameState {
         }
 
         if (remaining > 0) {
-            const fromCarried = Math.min(unit.carriedSupply, remaining);
-            unit.carriedSupply -= fromCarried;
-            remaining -= fromCarried;
+            const fromResources = Math.min(unit.readiness.resources * SUPPLY_POINTS_PER_FULL_RESERVE / 100, remaining);
+            unit.readiness.resources = Math.max(0, unit.readiness.resources - fromResources * 100 / SUPPLY_POINTS_PER_FULL_RESERVE);
+            remaining -= fromResources;
         }
 
         if (remaining > 1e-9) {
-            unit.carriedSupply = 0;
-            unit.outOfSupply = true;
+            unit.readiness.preparedness = Math.max(0, unit.readiness.preparedness - 10);
+            unit.readiness.cohesion = Math.max(0, unit.readiness.cohesion - 5);
+            return true;
         }
+        return false;
     }
 
     private getMovementSupplyCost(unit: Unit, movementCost: number): number {
@@ -545,39 +537,20 @@ export class GameState {
         return FULL_MOVEMENT_SUPPLY_COST * movementCost / unit.maxMovement * (1 + unit.motorization);
     }
 
-    private applyOutOfSupplyReadinessLoss(unit: Unit): void {
-        if (unit.outOfSupply) {
-            this.applyMovementReadinessLoss(unit, 2 * unit.maxMovement);
-        }
-    }
-
     private performResupply(owner: Player): void {
-        const headquarters = Array.from(this.units.values()).filter(unit =>
-            unit.owner === owner && unit.type === UnitType.HEADQUARTERS,
-        );
-
-        headquarters.forEach(hq => {
-            hq.supplyPoints = hq.maxSupplyPoints;
-            const suppliedUnits = Array.from(this.units.values())
-                .filter(unit => unit.owner === owner && unit.type !== UnitType.HEADQUARTERS)
-                .filter(unit => this.getCommandHeadquarters(unit)?.id === hq.id)
-                .filter(unit => this.getUnitSupplyHeadquarters(unit)?.id === hq.id)
-                .sort((left, right) => left.carriedSupply - right.carriedSupply || left.id.localeCompare(right.id));
-
-            for (const unit of suppliedUnits) {
-                if (hq.supplyPoints <= 0) break;
-                const needed = unit.maxCarriedSupply - unit.carriedSupply;
-                const allocation = Math.min(hq.supplyPoints, needed);
-                unit.carriedSupply += allocation;
-                hq.supplyPoints -= allocation;
-                if (unit.carriedSupply > 0) unit.outOfSupply = false;
-            }
+        this.units.forEach(unit => {
+            if (unit.owner === owner && unit.type === UnitType.HEADQUARTERS) unit.supplyPoints = unit.maxSupplyPoints;
         });
     }
 
     getUnitReadiness(unit: Unit): number {
         const { preparedness, resources, cohesion } = unit.readiness;
         return Math.round((preparedness + resources + cohesion) / 3);
+    }
+
+    private averageHigherC2(localC2: number, higherC2: number): number {
+        if (localC2 >= higherC2) return localC2;
+        return Math.round((localC2 + higherC2) / 2);
     }
 
     private getEffectiveHQCommandControl(hq: Unit, visited: Set<string> = new Set<string>()): number {
@@ -593,11 +566,7 @@ export class GameState {
         if (!parent) return ownC2;
 
         const parentC2 = this.getEffectiveHQCommandControl(parent, visited);
-        const distance = hexDistance(axialToCube(hq.position.q, hq.position.r), axialToCube(parent.position.q, parent.position.r));
-        if (distance <= this.getCommandRangeForHQ(parent)) {
-            return Math.max(0, Math.min(ownC2, parentC2));
-        }
-        return Math.max(0, Math.min(ownC2, parentC2) - 25);
+        return this.averageHigherC2(ownC2, parentC2);
     }
 
     getUnitCommandControl(unit: Unit): number {
@@ -605,38 +574,93 @@ export class GameState {
 
         const command = this.getUnitCommandView(unit);
         const hq = unit.commandHqId ? this.units.get(unit.commandHqId) : undefined;
+        const ownC2 = clampPercent(unit.commandControl);
         if (command.inCommandRange && hq?.type === UnitType.HEADQUARTERS) {
-            return Math.max(0, Math.min(clampPercent(unit.commandControl), this.getEffectiveHQCommandControl(hq)));
+            return this.averageHigherC2(ownC2, this.getEffectiveHQCommandControl(hq));
         }
         if (unit.commandHqId) {
-            return Math.max(0, Math.min(clampPercent(unit.commandControl), hq ? this.getEffectiveHQCommandControl(hq) : clampPercent(unit.commandControl)) - 25);
+            const hqC2 = hq?.type === UnitType.HEADQUARTERS
+                ? this.getEffectiveHQCommandControl(hq)
+                : ownC2;
+            return Math.max(0, this.averageHigherC2(ownC2, hqC2) - 25);
         }
-        return Math.max(0, clampPercent(unit.commandControl) - 35);
+        return Math.max(0, ownC2 - 35);
     }
 
     private calculateUnitMovementAllowance(unit: Unit): number {
         const readinessFactor = this.getUnitReadiness(unit) / 100;
-        const commandControlFactor = this.getUnitCommandControl(unit) / 100;
+        const commandControlFactor = (this.phaseCommandControl.get(unit.id) ?? this.getUnitCommandControl(unit)) / 100;
         const multiplier = (0.75 + 0.25 * readinessFactor) * (0.85 + 0.15 * commandControlFactor);
         return Math.max(0, Math.floor(unit.movement * multiplier));
     }
 
     private getMovementReadinessLossRate(unit: Unit): number {
         const readiness = this.getUnitReadiness(unit);
-        if (readiness <= 20 || readiness >= 80) return 0.25;
-        return 0.75;
+        if (readiness <= 20 || readiness >= 80) return 0.0625;
+        return 0.1875;
+    }
+
+    private captureSupplyAccess(owner: Player): void {
+        const units = Array.from(this.units.values())
+            .filter(unit => unit.owner === owner);
+        for (const unit of units) {
+            this.phaseCommandControl.set(unit.id, this.getUnitCommandControl(unit));
+            const command = this.getUnitCommandView(unit);
+            this.phaseCommandViews.set(unit.id, command);
+            if (unit.type === UnitType.HEADQUARTERS) continue;
+            this.phaseSupplyHeadquarters.set(unit.id, command.inCommandRange ? command.commandHqId : undefined);
+        }
+    }
+
+    private refillUnitResources(owner: Player): void {
+        const units = Array.from(this.units.values())
+            .filter(unit => unit.owner === owner && unit.type !== UnitType.HEADQUARTERS)
+            .sort((left, right) => left.readiness.resources - right.readiness.resources || left.id.localeCompare(right.id));
+        for (const unit of units) {
+            const hq = this.getPhaseSupplyHeadquarters(unit);
+            if (!hq) continue;
+            const needed = (100 - unit.readiness.resources) * SUPPLY_POINTS_PER_FULL_RESERVE / 100;
+            const supplied = Math.min(hq.supplyPoints, needed);
+            hq.supplyPoints -= supplied;
+            unit.readiness.resources = Math.min(100, unit.readiness.resources + supplied * 100 / SUPPLY_POINTS_PER_FULL_RESERVE);
+        }
+    }
+
+    private captureCombatSnapshots(owner: Player): void {
+        this.units.forEach(unit => {
+            if (unit.owner !== owner) return;
+            this.combatSnapshots.set(unit.id, {
+                readiness: { ...unit.readiness },
+                commandControl: this.phaseCommandControl.get(unit.id) ?? this.getUnitCommandControl(unit),
+            });
+        });
+    }
+
+    private recoverUnit(unit: Unit): void {
+        if (!this.getPhaseSupplyHeadquarters(unit)) return;
+        const initial = this.initialReadiness.get(unit.id);
+        if (!initial) return;
+        unit.readiness.preparedness = Math.max(unit.readiness.preparedness, Math.min(initial.preparedness, unit.readiness.preparedness + 10));
+        unit.readiness.cohesion = Math.max(unit.readiness.cohesion, Math.min(initial.cohesion, unit.readiness.cohesion + 5));
     }
 
     private beginMovementPhase(): void {
         this.movementPhaseAllowances.clear();
         this.movementReadinessLossRates.clear();
+        this.unitsMovedThisTurn.clear();
 
-        this.units.forEach(unit => {
-            if (unit.owner !== this.currentPlayer) return;
-            if (unit.type !== UnitType.HEADQUARTERS) {
-                this.consumeUnitSupply(unit, STANDING_SUPPLY_COST);
-            }
-        });
+        this.captureSupplyAccess(this.currentPlayer);
+        const units = Array.from(this.units.values())
+            .filter(unit => unit.owner === this.currentPlayer && unit.type !== UnitType.HEADQUARTERS);
+        units.sort((left, right) => left.readiness.resources - right.readiness.resources || left.id.localeCompare(right.id));
+        for (const unit of units) {
+            const eliminated = this.hasSupplyShortfall(unit, STANDING_SUPPLY_COST)
+                && (unit.readiness.preparedness < 10 || unit.readiness.cohesion < 5);
+            this.consumeUnitSupply(unit, STANDING_SUPPLY_COST);
+            if (eliminated) this.units.delete(unit.id);
+        }
+        this.refillUnitResources(this.currentPlayer);
+        this.captureCombatSnapshots(this.currentPlayer);
 
         this.units.forEach(unit => {
             if (unit.owner !== this.currentPlayer) return;
@@ -649,7 +673,6 @@ export class GameState {
         const lossRate = this.movementReadinessLossRates.get(unit.id) ?? this.getMovementReadinessLossRate(unit);
         const loss = movementCost * lossRate;
         unit.readiness.preparedness = Math.max(0, unit.readiness.preparedness - loss);
-        unit.readiness.resources = Math.max(0, unit.readiness.resources - loss);
         unit.readiness.cohesion = Math.max(0, unit.readiness.cohesion - loss);
     }
 
@@ -658,14 +681,30 @@ export class GameState {
     }
 
     getUnitCombatStrength(unit: Unit): number {
-        const readinessFactor = this.getUnitReadiness(unit) / 100;
-        const commandControlFactor = this.getUnitCommandControl(unit) / 100;
+        const snapshot = this.combatSnapshots.get(unit.id);
+        const readiness = snapshot?.readiness ?? unit.readiness;
+        const readinessFactor = Math.round((readiness.preparedness + readiness.resources + readiness.cohesion) / 3) / 100;
+        const commandControlFactor = (snapshot?.commandControl ?? this.getUnitCommandControl(unit)) / 100;
+        return this.calculateCombatStrength(unit.strength, readinessFactor, commandControlFactor);
+    }
+
+    private calculateCombatStrength(strength: number, readinessFactor: number, commandControlFactor: number): number {
         const readinessMultiplier = 0.5 + 0.5 * readinessFactor;
         const commandMultiplier = 1 - 0.25 * (1 - readinessFactor) * (1 - commandControlFactor);
-        const modifiedStrength = unit.strength * readinessMultiplier * commandMultiplier;
-        return unit.outOfSupply
-            ? Math.max(1, Math.floor(modifiedStrength / 2))
-            : Math.max(1, modifiedStrength);
+        return Math.max(1, strength * readinessMultiplier * commandMultiplier);
+    }
+
+    private chargeCombatSupply(unit: Unit, cost: number): boolean {
+        const eliminated = this.hasSupplyShortfall(unit, cost)
+            && (unit.readiness.preparedness < 10 || unit.readiness.cohesion < 5);
+        if (this.consumeUnitSupply(unit, cost)) {
+            const snapshot = this.combatSnapshots.get(unit.id);
+            if (snapshot) {
+                snapshot.readiness.preparedness = Math.max(0, snapshot.readiness.preparedness - 10);
+                snapshot.readiness.cohesion = Math.max(0, snapshot.readiness.cohesion - 5);
+            }
+        }
+        return eliminated;
     }
 
     selectUnit(unitId: string): boolean {
@@ -721,7 +760,7 @@ export class GameState {
 
     private getIntelEstimate(unit: Unit, value: number, minimum: number, maximum: number): NumericEstimate {
         const age = Math.max(0, this.turn - unit.lastObservedTurn);
-        const commandUncertainty = 1 - this.getUnitCommandControl(unit) / 100;
+        const commandUncertainty = 1 - (this.phaseCommandControl.get(unit.id) ?? this.getUnitCommandControl(unit)) / 100;
         const span = Math.min(
             maximum - minimum + 1,
             4 + age + Math.ceil(commandUncertainty * 10),
@@ -742,11 +781,20 @@ export class GameState {
 
         const isOwnerUnit = unit.owner === viewer;
         const readiness = this.getUnitReadiness(unit);
-        const commandControl = this.getUnitCommandControl(unit);
+        const commandControl = this.phaseCommandControl.get(unit.id) ?? this.getUnitCommandControl(unit);
         const strengthEstimate = isOwnerUnit ? undefined : this.getIntelEstimate(unit, unit.strength, 1, 80);
         const readinessEstimate = isOwnerUnit ? undefined : this.getIntelEstimate(unit, readiness, 0, 100);
         const commandControlEstimate = isOwnerUnit ? undefined : this.getIntelEstimate(unit, commandControl, 0, 100);
         const command = this.getUnitCommandView(unit);
+        const phaseCommand = this.phaseCommandViews.get(unit.id);
+        const phaseHq = phaseCommand?.commandHqId ? this.units.get(phaseCommand.commandHqId) : undefined;
+        const ownerCommand = unit.type !== UnitType.HEADQUARTERS && phaseCommand
+            ? {
+            ...phaseCommand,
+            commandStateLabel: `${phaseCommand.commandStateLabel} (phase start)`,
+            hqSupplyText: phaseHq ? `${formatSupplyPoints(phaseHq.supplyPoints)}/${formatSupplyPoints(phaseHq.maxSupplyPoints)}` : undefined,
+            }
+            : command;
 
         return {
             id: unit.id,
@@ -764,9 +812,8 @@ export class GameState {
             supplyText: isOwnerUnit
                 ? unit.type === UnitType.HEADQUARTERS
                     ? 'Not carried'
-                    : `${formatSupplyPoints(unit.carriedSupply)}/${formatSupplyPoints(unit.maxCarriedSupply)}${unit.outOfSupply ? ' (Out of Supply)' : ''}`
+                    : `${formatSupplyPoints(unit.readiness.resources)}%`
                 : 'Unknown',
-            outOfSupply: isOwnerUnit ? unit.outOfSupply : undefined,
             strengthEstimate,
             readinessEstimate,
             commandControlEstimate,
@@ -775,7 +822,7 @@ export class GameState {
             exactCommandControl: isOwnerUnit ? commandControl : undefined,
             exactQuality: isOwnerUnit ? unit.quality : undefined,
             isOwnerUnit,
-            command: isOwnerUnit ? command : {
+            command: isOwnerUnit ? ownerCommand : {
                 ...command,
                 commandDistance: undefined,
                 movementModifier: 0,
@@ -882,12 +929,21 @@ export class GameState {
         }
 
         const cost = this.lastMoveCosts.get(targetKey)!;
-        const remainingAllowance = this.getUnitMovementAllowance(unit) - cost;
-        this.consumeUnitSupply(unit, this.getMovementSupplyCost(unit, cost));
+        const allowance = this.getUnitMovementAllowance(unit);
+        const difficultMove = cost > allowance;
+        const remainingAllowance = allowance - cost;
+        const supplyCost = this.getMovementSupplyCost(unit, cost);
+        if (this.hasSupplyShortfall(unit, supplyCost)
+            && (unit.readiness.preparedness < 10 || unit.readiness.cohesion < 5)) return false;
+        this.consumeUnitSupply(unit, supplyCost);
         unit.position = targetCoord;
-        unit.movement -= cost;
+        unit.movement = Math.max(0, unit.movement - cost);
         this.movementPhaseAllowances.set(unit.id, Math.max(0, remainingAllowance));
         this.applyMovementReadinessLoss(unit, cost);
+        if (difficultMove) {
+            unit.readiness.preparedness = Math.max(0, unit.readiness.preparedness - (allowance === 0 ? 10 : 5));
+        }
+        this.unitsMovedThisTurn.add(unit.id);
         unit.lastObservedTurn = this.turn;
         this.validMoves = [];
         this.lastMoveCosts = new Map();
@@ -904,7 +960,7 @@ export class GameState {
         if (!destination) return 99;
 
         const sideType = this.riverSideMap.get(hexSideKey(from, to));
-        const riverCost = sideType === 'river' ? 1 : 0;
+        const riverCost = sideType === 'river' ? 2 : 0;
         return (destination.movementCost ?? 1) + riverCost;
     }
 
@@ -942,7 +998,12 @@ export class GameState {
 
                 const enterCost = this.getMovementCost(node.coord, nc);
                 const newCost = node.cost + enterCost;
-                if (newCost > movement) continue;
+                const difficultMove = this.phase === TurnPhase.MOVE
+                    && node.key === startKey
+                    && !this.unitsMovedThisTurn.has(movingUnit.id)
+                    && movingUnit.maxMovement > 0
+                    && canEnter;
+                if (newCost > movement && !difficultMove) continue;
                 if (costs.has(nkey) && costs.get(nkey)! <= newCost) continue;
                 pq.push({ key: nkey, coord: nc, cost: newCost });
             }
@@ -960,8 +1021,12 @@ export class GameState {
         // If we're in the movement phase, advance to attack phase.
         if (this.phase === TurnPhase.MOVE) {
             this.units.forEach(unit => {
-                if (unit.owner === this.currentPlayer) this.applyOutOfSupplyReadinessLoss(unit);
+                if (unit.owner === this.currentPlayer && !this.unitsMovedThisTurn.has(unit.id)) this.recoverUnit(unit);
             });
+            this.captureSupplyAccess(this.currentPlayer);
+            this.refillUnitResources(this.currentPlayer);
+            this.captureCombatSnapshots(this.currentPlayer);
+            this.unitsFoughtThisPhase.clear();
             this.phase = TurnPhase.ATTACK;
             this.selectedUnitId = null;
             this.validMoves = [];
@@ -978,6 +1043,9 @@ export class GameState {
             const messages = this.resolveAttacks();
             // expose messages for UI/debug panel
             this.lastCombatMessages = messages;
+            this.units.forEach(unit => {
+                if (unit.owner === this.currentPlayer && !this.unitsFoughtThisPhase.has(unit.id)) this.recoverUnit(unit);
+            });
             this.performResupply(this.currentPlayer);
 
             this.units.forEach((unit) => {
@@ -1041,17 +1109,23 @@ export class GameState {
 
             attackers.forEach(attacker => {
                 attacker.lastObservedTurn = this.turn;
-                this.consumeUnitSupply(attacker, ATTACK_SUPPLY_COST);
+                this.unitsFoughtThisPhase.add(attacker.id);
+                if (this.chargeCombatSupply(attacker, ATTACK_SUPPLY_COST)) removeUnitIds.add(attacker.id);
             });
-            defenders.forEach(defender => this.consumeUnitSupply(defender, DEFENSE_SUPPLY_COST));
+            defenders.forEach(defender => {
+                this.unitsFoughtThisPhase.add(defender.id);
+                if (this.chargeCombatSupply(defender, DEFENSE_SUPPLY_COST)) removeUnitIds.add(defender.id);
+            });
 
             const combined = attackers.reduce((strength, attacker) => {
+                if (removeUnitIds.has(attacker.id)) return strength;
                 const sideType = this.riverSideMap.get(hexSideKey(attacker.position, targetCoord));
                 const riverFactor = sideType === 'river' ? 0.5 : 1;
                 return strength + this.getUnitCombatStrength(attacker) * riverFactor;
             }, 0);
 
-            let targetStrength = defenders.reduce((strength, defender) => strength + this.getUnitCombatStrength(defender), 0);
+            let targetStrength = defenders.reduce((strength, defender) =>
+                strength + (removeUnitIds.has(defender.id) ? 0 : this.getUnitCombatStrength(defender)), 0);
             const targetHex = this.map.get(targetKey);
             if (targetHex?.terrain === TerrainType.MOUNTAIN) targetStrength *= 2;
             if (targetHex?.terrain === TerrainType.FOREST) targetStrength *= 1.5;
@@ -1066,6 +1140,7 @@ export class GameState {
                 globalBus.emit({ type: 'combat', text, data: { targetId: defenders[0].id, attackerIds, combined, targetStrength } });
 
                 for (const attacker of attackers) {
+                    if (removeUnitIds.has(attacker.id)) continue;
                     const sideType = this.riverSideMap.get(hexSideKey(attacker.position, targetCoord));
                     const riverFactor = sideType === 'river' ? 0.5 : 1;
                     advances.push({
@@ -1095,12 +1170,17 @@ export class GameState {
         for (const { attacker, targetCoord } of advances) {
             if (!this.units.has(attacker.id)) continue;
             const advanceCost = this.getMovementCost(attacker.position, targetCoord);
-            if (attacker.movement < advanceCost) continue;
+            const allowance = this.getUnitMovementAllowance(attacker);
+            if (attacker.movement < advanceCost || allowance < advanceCost) continue;
             if (!this.canUnitEnterHexForMovement(targetCoord, attacker)) continue;
-            this.consumeUnitSupply(attacker, this.getMovementSupplyCost(attacker, advanceCost));
+            const supplyCost = this.getMovementSupplyCost(attacker, advanceCost);
+            if (this.hasSupplyShortfall(attacker, supplyCost)
+                && (attacker.readiness.preparedness < 10 || attacker.readiness.cohesion < 5)) continue;
+            this.consumeUnitSupply(attacker, supplyCost);
             this.applyMovementReadinessLoss(attacker, advanceCost);
             attacker.position = targetCoord;
             attacker.movement -= advanceCost;
+            this.movementPhaseAllowances.set(attacker.id, allowance - advanceCost);
         }
 
         return messages;

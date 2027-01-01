@@ -2,7 +2,14 @@
 
 ## Open items
 
-- [ ] Hold a separate design session for the remaining movement-phase chaos, ZOC combat, and retreat rules. Movement orders may pass through a fully stacked friendly hex but may not end there (implemented); enemy-occupied hexes remain impassable. A unit unable to leave it, including because of a ZOC-combat result, must retreat under rules still to be established. The post-movement OOS Readiness check is implemented.
+- [ ] Add UI lists of units that have moved and units that have not yet moved.
+- [ ] Add an expandable UI list of destroyed units.
+- [ ] Add an expandable UI list of units in the game, showing M/S/prep/supply/cohesion.
+- [ ] Implement hex-ownership changes.
+- [ ] When an HQ is selected, highlight it, shade its C2 range, and highlight its directly subordinate units with a frame.
+- [ ] When a unit is selected, highlight it and its HQ.
+- [ ] Consider reviewing the stacking rules.
+- [ ] Hold a separate design session for the remaining movement-phase chaos, ZOC combat, and retreat rules. Movement orders may pass through a fully stacked friendly hex but may not end there (implemented); enemy-occupied hexes remain impassable. A unit unable to leave it, including because of a ZOC-combat result, must retreat under rules still to be established. Supply shortfalls replace the former post-movement OOS Readiness check.
 - [ ] Design and implement the deferred combat-phase flow:
   - HQs have defensive but no offensive combat strength, and a supply capacity for points representing fuel, ammunition, replacement equipment, and troops. Each side allocates supply to its units at the beginning of its turn; defensive supply is what a unit carries. Air-strike capacity is handled separately.
   - Calculate current combat values at the start of combat, accounting for supply, readiness, C2, and other current circumstances.
@@ -32,16 +39,18 @@
 - [ ] Seed scenario-specific Readiness components and Command-Control values in the setup data; the combat model currently defaults missing values to 100.
 - [ ] Extend low Command-Control order execution from deterministic movement reduction to delayed, partial, failed, or mistaken orders after a suitable queued-order model exists.
 - [ ] Split aggregate Readiness resources into ammunition, water, food, and fuel when those logistics systems are ready to model them separately.
-- [x] Add per-unit **Supply** separate from Readiness. Non-HQs carry up to 14 points; HQs have a 150-point pool and range 3. Standing cost is 3.5 per owner turn, movement cost scales with raw MP and motorization, attacks cost 14, and defense costs 7. HQs pay first in range, then units use carried stock. Supply shortfalls mark units OOS; OOS halves combat strength and adds repeated post-movement Readiness loss. Post-combat resupply replenishes HQ pools and tops up eligible units lowest-stock-first.
-- [ ] Add the strategic master pool, production-based HQ replenishment, cutoff/network tracing, and partial-turn handling. HQs are currently treated as connected and refill to capacity after combat. At the current 3.5-point standing rate, a 14-point stock lasts four inactive turns without resupply.
+- [x] Implement the supply and recovery design in `Rules.md`, including phase snapshots, HQ and Resources accounting, shortfall penalties and recovery.
+- [ ] Add a UI warning before a movement order would incur a supply shortfall.
+- [x] Add per-unit Supply and HQ distribution (superseded by the Resources-based model above).
+- [ ] Add the strategic master pool, production-based HQ replenishment, cutoff/network tracing, and partial-turn handling. HQs are currently treated as connected and refill to capacity after combat.
 - [x] Assign per-formation motorization values and movement allowances for all 111 counters in the AGC scenario, assessed by organization and equipment rather than unit type alone. See [OOB_UNIT_ASSESSMENTS_1941.md](OOB_UNIT_ASSESSMENTS_1941.md) for per-unit ratings, evidence, and confidence.
-- [x] Use **two calendar weeks per turn** as the working movement-time scale. The AGC scenario uses 2 MP for HQs and foot-heavy corps, 4-5 MP for mixed motorized corps based on subordinate division composition, 6 MP for Panzer-heavy corps, and 5 MP for mounted cavalry.
-- [x] Make movement expenditure reduce Readiness non-linearly. At movement-phase start, Readiness 0-20 and 80-100 lose 0.25 points per MP, while 21-79 loses 0.75 points per MP. All components decrease equally; the band and effective MP are fixed for the phase. OOS units receive additional loss as if they spent twice their raw maximum movement at each post-movement check.
+- [x] Use **two calendar weeks per turn** as the working movement-time scale. The AGC scenario uses 10 MP for HQs and foot-heavy corps, 18-22 MP for mixed motorized corps based on subordinate division composition, 26 MP for Panzer-heavy corps, and 22 MP for mounted cavalry.
+- [x] Make movement expenditure reduce Readiness non-linearly. At movement-phase start, Readiness 0-20 and 80-100 lose 0.0625 points per MP, while 21-79 loses 0.1875 points per MP. Preparedness and Cohesion decrease equally; Resources track Supply costs. The band and effective MP are fixed for the phase.
 - [ ] When Zone of Control (ZOC) is implemented, entering or crossing an enemy ZOC should require extra movement points. Determine the cost and additional effects from the effective strength of both the moving and ZOC-exerting units.
 
 ## Current verified state
 
-- The combat model tests cover strength migration, three-component Readiness, Command-Control modifiers, movement, Supply, intelligence ranges, Army/Army-Group C2 inheritance, and existing combat outcomes; `npm test` passes all 51 tests.
+- The combat model tests cover strength migration, three-component Readiness, Command-Control modifiers, movement, Supply, intelligence ranges, Army/Army-Group C2 inheritance, and existing combat outcomes; `npm test` passes all 81 tests.
 - Vite is upgraded to 8.4.1; `npm audit` reports 0 vulnerabilities; `npm run build` passes.
 - `node scripts/river_tool.mjs validate` reports every stored river as one continuous corner-connected chain.
 - The Dniester and Southern Bug have their requested Black Sea endpoints; the Dnieper currently ends at its upper Black Sea/estuary side:

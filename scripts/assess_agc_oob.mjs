@@ -262,7 +262,7 @@ function getProfile(unit) {
         confidence = 'Low to medium';
     }
 
-    const movement = movementOverride ?? (unit.type === 'headquarters'
+    const oldMovement = movementOverride ?? (unit.type === 'headquarters'
         ? 2
         : isMounted(unit)
             ? 5
@@ -271,6 +271,7 @@ function getProfile(unit) {
                 : /mechanis|motorized rifle/i.test(name)
                     ? (motorization <= 0.6 ? 4 : 5)
                     : (motorization <= 0.8 ? 5 : 6));
+    const movement = oldMovement * 4 + 2;
     const aggregateReadiness = Math.round(readiness.reduce((sum, component) => sum + component, 0) / 3);
 
     return { organization, motorization, readiness, aggregateReadiness, strength, movement, confidence, role, tankCount, composition };
@@ -441,7 +442,7 @@ const rows = setup.units.map(unit => {
     return `| ${unit.name} | ${unit.owner} | ${profile.organization} | ${profile.motorization.toFixed(1)} | ${profile.readiness.join('/')} (${profile.aggregateReadiness}) | ${profile.strength} | ${profile.movement} | ${profile.confidence} | ${sources} | ${describeAssessment(unit, profile)} |`;
 });
 
-const movementMapping = 'HQs 2 MP; foot/rifle formations 2 MP at motorization 0.0-0.2 and 3 MP above that; mixed motorized corps 4-5 MP according to their Panzer/motorized/foot division mix; Panzer-heavy corps 6 MP; Soviet mechanized formations 4-5 MP by motorization; cavalry retains 5 MP for mounted mobility independently of truck motorization';
+const movementMapping = 'HQs 10 MP; foot/rifle formations 10 MP at motorization 0.0-0.2 and 14 MP above that; mixed motorized corps 18-22 MP according to their Panzer/motorized/foot division mix; Panzer-heavy corps 26 MP; Soviet mechanized formations 18-22 MP by motorization; cavalry retains 22 MP for mounted mobility independently of truck motorization';
 const sovietMotorizationMethod = 'Soviet mechanized Motorization is estimated from organizational transport structure and documented formation state: 0.6 for the standard mechanized-corps structure, 0.7 for the fully formed 4th and 6th Corps. Tank totals inform Combat Value and Readiness, not Motorization.';
 const motorizationScaleSection = `## Motorization Scale
 
@@ -484,17 +485,20 @@ The existing C2 model already provides the right basic mechanism: units receive 
 
 | HQ level | Preliminary C2 | Suggested game effect |
 | --- | ---: | --- |
-| High-performing German Army/Army Group | 85-95 | Strong command range and normal HQ initiative; army-group quality can be inherited only when an Army HQ is near or attached to it. |
+| High-performing German Army/Army Group | 85-95 | Strong command range and normal HQ initiative; army-group quality can lift subordinate Army HQ C2 regardless of the stylized map distance. |
 | Ordinary established Army HQ | 70-85 | Baseline reduction of C2 when units leave the Army range; no special failure behavior. |
 | Rapidly formed or overstrained Soviet Army/Front HQ | 55-70 | Faster C2 degradation outside range, lower mobility of reserves, or later reorganization. The current -25/-35 outside-range penalties are too small or too generic for some of these cases. |
 | Disrupted or encircled HQ | 40-55 | Severe C2 loss and no reliable long-distance reform; supply and command range should degrade together. |
 
-The current implementation adds \`commandControl\` and \`parentHqName\` to HQ counters. A combat unit derives effective C2 from its assigned Army HQ, and an Army HQ inherits the parent Army-Group C2 only while it is within the parent HQ's command range. Corps C2 values remain unit baselines, so the effective chain is **Army-Group C2 -> Army C2 -> unit C2**, and the final unit C2 is the weakest of:
+The current implementation adds \`commandControl\` and \`parentHqName\` to HQ counters. A higher parent C2 can lift a subordinate, but never pull it below its own C2. An Army HQ is lifted toward its parent Army-Group C2 if the parent is higher: \`C2-Army = round((C2-Army + C2-Army-Group) / 2)\`. Army-Group inheritance has no fixed map-distance check. The combat unit then follows the same rule: if its own C2 is already higher than its Army HQ C2, it keeps that value; otherwise it becomes \`round((C2-unit + C2-Army) / 2)\`. Existing 25-point and 35-point range penalties remain at the Army-to-unit level.
 
-- the unit's own readiness/training value;
-- proximity to its assigned Army HQ;
-- the Army HQ's C2 and supply state;
-- an optional Army-Group modifier for the Army HQ chain.
+The effective chain is therefore:
+
+- the unit keeps its own C2 if it is already highest;
+- otherwise a higher Army C2 lifts the unit by averaging;
+- a higher Army-Group C2 lifts the Army by averaging regardless of map distance;
+- unit distance from the assigned Army HQ can still impose the existing 25-point penalty;
+- no superior level can reduce C2 below the subordinate's own baseline.
 
 This models the historical difference without pretending every Soviet or German corps had identical command quality.`;
 
