@@ -6,7 +6,8 @@
 - [ ] Add an expandable UI list of destroyed units.
 - [ ] Add an expandable UI list of units in the game, showing M/S/prep/supply/cohesion.
 - [x] Implement hex-ownership changes for movement, combat advances, and vacated targets.
-- [ ] When an HQ is selected, highlight it, shade its C2 range, and highlight its directly subordinate units with a frame.
+- [x] When an HQ is selected during movement or combat, shade its phase-start C2 and Supply range.
+- [ ] When an HQ is selected, highlight its directly subordinate units with a frame.
 - [ ] When a unit is selected, highlight it and its HQ.
 - [ ] Consider reviewing the stacking rules.
 - [ ] Hold a separate design session for the remaining movement-phase chaos, ZOC combat, and retreat rules. Movement orders may pass through a fully stacked friendly hex but may not end there (implemented); enemy-occupied hexes remain impassable. A unit unable to leave it, including because of a ZOC-combat result, must retreat under rules still to be established. Supply shortfalls replace the former post-movement OOS Readiness check.
@@ -51,7 +52,7 @@
 
 ## Current verified state
 
-- The combat model tests cover strength migration, three-component Readiness, Command-Control modifiers, movement, Supply, friendly C2 paths, hex ownership, intelligence ranges, Army/Army-Group C2 inheritance, and existing combat outcomes; `npm test` passes all 102 tests.
+- The combat model tests cover strength migration, three-component Readiness, Command-Control modifiers, movement, Supply, friendly C2 paths, HQ coverage, hex ownership, intelligence ranges, Army/Army-Group C2 inheritance, and existing combat outcomes; `npm test` passes all 107 tests.
 - Vite is upgraded to 8.4.1; `npm audit` reports 0 vulnerabilities; `npm run build` passes.
 - `node scripts/river_tool.mjs validate` reports every stored river as one continuous corner-connected chain.
 - The Dniester and Southern Bug have their requested Black Sea endpoints; the Dnieper currently ends at its upper Black Sea/estuary side:

@@ -229,6 +229,7 @@ export class GameState {
     private phaseSupplyHeadquarters: Map<string, string | undefined> = new Map();
     private phaseCommandControl: Map<string, number> = new Map();
     private phaseCommandViews: Map<string, UnitCommandView> = new Map();
+    private phaseHeadquartersCoverage: Map<string, AxialCoord[]> = new Map();
     private combatSnapshots: Map<string, { readiness: UnitReadiness; commandControl: number }> = new Map();
     private initialReadiness: Map<string, UnitReadiness> = new Map();
     private unitsFoughtThisPhase: Set<string> = new Set();
@@ -452,25 +453,25 @@ export class GameState {
         return hq.supplyPoints > 0 ? COMMAND_RANGE_WITH_SUPPLY : COMMAND_RANGE_WITHOUT_SUPPLY;
     }
 
-    private hasFriendlyCommandPath(unit: Unit, hq: Unit, range: number): boolean {
-        const owner = unit.owner === Player.AXIS ? 'A' : 'S';
+    private getFriendlyCommandCoverage(hq: Unit, range: number): Map<string, AxialCoord> {
+        const owner = hq.owner === Player.AXIS ? 'A' : 'S';
         const isFriendlyLand = (coord: AxialCoord): boolean => {
             const hex = this.map.get(hexKey(coord));
             return !!hex && hex.owner === owner && hex.terrain !== TerrainType.WATER;
         };
-        if (!isFriendlyLand(unit.position) || !isFriendlyLand(hq.position)) return false;
+        const coverage = new Map<string, AxialCoord>();
+        if (!isFriendlyLand(hq.position)) return coverage;
 
-        const target = hexKey(hq.position);
-        const start = hexKey(unit.position);
+        const start = hexKey(hq.position);
         const visited = new Set([start]);
-        const queue: Array<{ coord: AxialCoord; distance: number }> = [{ coord: unit.position, distance: 0 }];
+        const queue: Array<{ coord: AxialCoord; distance: number }> = [{ coord: hq.position, distance: 0 }];
         const directions = [
             { q: 1, r: 0 }, { q: -1, r: 0 }, { q: 0, r: 1 },
             { q: 0, r: -1 }, { q: 1, r: -1 }, { q: -1, r: 1 },
         ];
         for (let index = 0; index < queue.length; index++) {
             const current = queue[index];
-            if (hexKey(current.coord) === target) return true;
+            coverage.set(hexKey(current.coord), current.coord);
             if (current.distance >= range) continue;
             for (const direction of directions) {
                 const next = { q: current.coord.q + direction.q, r: current.coord.r + direction.r };
@@ -480,7 +481,17 @@ export class GameState {
                 queue.push({ coord: next, distance: current.distance + 1 });
             }
         }
-        return false;
+        return coverage;
+    }
+
+    private hasFriendlyCommandPath(unit: Unit, hq: Unit, range: number): boolean {
+        return unit.owner === hq.owner && this.getFriendlyCommandCoverage(hq, range).has(hexKey(unit.position));
+    }
+
+    getSelectedHeadquartersCoverage(): AxialCoord[] {
+        const unit = this.selectedUnitId ? this.units.get(this.selectedUnitId) : undefined;
+        if (!unit || unit.owner !== this.currentPlayer || unit.type !== UnitType.HEADQUARTERS) return [];
+        return (this.phaseHeadquartersCoverage.get(unit.id) ?? []).map(coord => ({ ...coord }));
     }
 
     getUnitCommandView(unit: Unit): UnitCommandView {
@@ -648,6 +659,11 @@ export class GameState {
     private captureSupplyAccess(owner: Player): void {
         const units = Array.from(this.units.values())
             .filter(unit => unit.owner === owner);
+        for (const unit of units) {
+            if (unit.type !== UnitType.HEADQUARTERS) continue;
+            const coverage = this.getFriendlyCommandCoverage(unit, this.getCommandRangeForHQ(unit));
+            this.phaseHeadquartersCoverage.set(unit.id, Array.from(coverage.values(), coord => ({ ...coord })));
+        }
         for (const unit of units) {
             this.phaseCommandControl.set(unit.id, this.getUnitCommandControl(unit));
             const command = this.getUnitCommandView(unit);

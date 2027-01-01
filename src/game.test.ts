@@ -110,6 +110,88 @@ function commandedUnit(overrides: Partial<TestUnit> = {}): GameState {
     ]);
 }
 
+describe('HQ phase-start coverage acceptance tests', () => {
+    function coverageKeys(game: GameState): string[] {
+        return game.getSelectedHeadquartersCoverage().map(hexKey).sort();
+    }
+
+    it('T1 <- AC1/AC3 - includes only friendly land reachable within four hexes', () => {
+        const map = makeMap(
+            { q: 0, r: 0 }, { q: 1, r: 0 }, { q: 2, r: 0 }, { q: 3, r: 0 }, { q: 4, r: 0 },
+            { q: 0, r: 1 }, { q: 1, r: 1 }, { q: 0, r: 2 }, { q: 2, r: 1 },
+        );
+        for (const hex of map.values()) hex.owner = 'A';
+        map.get('1,0')!.owner = 'S';
+        map.get('0,2')!.terrain = TerrainType.WATER;
+        map.get('2,1')!.owner = 'N';
+        const game = new GameState(map, { units: [
+            makeUnit({ name: 'HQ', type: UnitType.HEADQUARTERS }),
+        ] } as unknown as GameSetupData);
+        expect(game.selectUnit(unitNamed(game, 'HQ').id)).toBe(true);
+        expect(coverageKeys(game)).toEqual(['0,0', '0,1', '1,1', '2,0', '3,0']);
+    });
+
+    it('T2 <- AC1/AC2/AC4 - freezes the HQ location and ownership until combat begins', () => {
+        const map = makeMap(...Array.from({ length: 6 }, (_, q) => ({ q, r: 0 })));
+        for (const hex of map.values()) hex.owner = 'A';
+        const game = new GameState(map, { units: [
+            makeUnit({ name: 'HQ', type: UnitType.HEADQUARTERS }),
+        ] } as unknown as GameSetupData);
+        const hq = unitNamed(game, 'HQ');
+        expect(game.selectUnit(hq.id)).toBe(true);
+        expect(coverageKeys(game)).toEqual(['0,0', '1,0', '2,0', '3,0', '4,0']);
+        expect(game.moveUnit({ q: 1, r: 0 })).toBe(true);
+        map.get('2,0')!.owner = 'S';
+        expect(game.selectUnit(hq.id)).toBe(true);
+        expect(coverageKeys(game)).toEqual(['0,0', '1,0', '2,0', '3,0', '4,0']);
+        game.advancePhase();
+        expect(coverageKeys(game)).toEqual([]);
+        expect(game.selectUnit(hq.id)).toBe(true);
+        expect(coverageKeys(game)).toEqual(['0,0', '1,0']);
+    });
+
+    it('T3 <- AC2/AC3 - uses the HQ range before phase-start standing costs empty it', () => {
+        const map = makeMap(...Array.from({ length: 5 }, (_, q) => ({ q, r: 0 })));
+        for (const hex of map.values()) hex.owner = 'A';
+        const game = new GameState(map, { units: [
+            makeUnit({ name: 'HQ', type: UnitType.HEADQUARTERS, supplyPoints: 3.5 }),
+            makeUnit({ name: 'Corps', position: { q: 1, r: 0 } }),
+        ] } as unknown as GameSetupData);
+        const hq = unitNamed(game, 'HQ');
+        expect(hq.supplyPoints).toBe(0);
+        expect(game.selectUnit(hq.id)).toBe(true);
+        expect(coverageKeys(game)).toEqual(['0,0', '1,0', '2,0', '3,0', '4,0']);
+        game.advancePhase();
+        expect(game.selectUnit(hq.id)).toBe(true);
+        expect(coverageKeys(game)).toEqual(['0,0', '1,0', '2,0']);
+    });
+
+    it('T4 <- AC4 - hides coverage when a non-HQ or a hex is selected', () => {
+        const game = commandedUnit();
+        expect(game.selectUnit(unitNamed(game, 'Axis HQ').id)).toBe(true);
+        expect(coverageKeys(game)).not.toEqual([]);
+        expect(game.selectUnit(unitNamed(game, 'Test Corps').id)).toBe(true);
+        expect(coverageKeys(game)).toEqual([]);
+        game.selectHex({ q: 1, r: 0 });
+        expect(coverageKeys(game)).toEqual([]);
+    });
+
+    it('T5 <- AC1/AC2/AC3 - shows Soviet coverage at the empty-HQ range without exposing mutable snapshots', () => {
+        const map = makeMap(...Array.from({ length: 4 }, (_, q) => ({ q, r: 0 })));
+        for (const hex of map.values()) hex.owner = 'S';
+        const game = new GameState(map, { units: [
+            makeUnit({ name: 'Soviet HQ', owner: Player.SOVIET, type: UnitType.HEADQUARTERS, supplyPoints: 0 }),
+        ] } as unknown as GameSetupData);
+        game.advancePhase();
+        game.advancePhase();
+        expect(game.selectUnit(unitNamed(game, 'Soviet HQ').id)).toBe(true);
+        const coverage = game.getSelectedHeadquartersCoverage();
+        expect(coverage.map(hexKey).sort()).toEqual(['0,0', '1,0', '2,0']);
+        coverage[0].q = 99;
+        expect(coverageKeys(game)).toEqual(['0,0', '1,0', '2,0']);
+    });
+});
+
 describe('Friendly C2 and supply path acceptance tests', () => {
     function pathGame(coords: Array<{ q: number; r: number }>, unitPosition: { q: number; r: number }, hqSupply = 150): GameState {
         const map = makeMap(...coords);

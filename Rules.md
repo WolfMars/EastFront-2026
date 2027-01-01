@@ -80,6 +80,8 @@ A player will allocate air force on the map, choosing one or several hexes actin
 
 At the start of each owner's movement and combat phases, units check their assigned HQ's C2 range: 4 hexes while the HQ pool is nonempty, 2 when empty. C2 and HQ Supply require a continuous path of friendly-owned land hexes between the unit and HQ, including both endpoints. Water, neutral and enemy-owned hexes cannot be part of the path. The path may detour, but its length in hex steps must not exceed the HQ's range. HQ-to-parent C2 inheritance is unchanged by this path rule.
 
+Selecting an HQ during movement or combat shades its phase-start C2 and Supply coverage. The shaded hexes remain based on the HQ's position, range, and friendly land at the beginning of that phase, even if those change before the next check.
+
 Units with a valid path draw from their HQ first, then from their own Resources if necessary; otherwise they use their own Resources and receive the existing out-of-command effects. Access is fixed for the phase, including when a unit moves or ownership changes. At each check, eligible units are refilled toward 100% from their HQ's remaining pool. Standing costs are paid before movement-phase refills. For both standing costs and refills, lower Resources have priority; unit ID breaks ties.
 
 **Activity costs:** Standing needs cost 25% of a full reserve once per owner's turn; attacking costs 100% and defending costs 50% per battle. Movement costs `25% * MP spent / raw maxMovement * (1 + motorization)`. Motorization ranges from 0 to 1 and increases movement cost above 25% for full raw movement; partial movement is proportional.

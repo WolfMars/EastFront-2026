@@ -12,7 +12,7 @@ const ctx = canvas.getContext('2d')!;
 
 const MIN_HEX_SIZE = 16;
 const MAX_HEX_SIZE = 64;
-const DEFAULT_HEX_SIZE = 28;
+// const DEFAULT_HEX_SIZE = 28;
 const PAN_STEP = 32;
 
 let HEX_SIZE = 11; // TEMP-DEBUG: whole-map view; restore to DEFAULT_HEX_SIZE
@@ -661,6 +661,12 @@ function drawNorthArrow(): void {
     ctx.restore();
 }
 
+function drawHeadquartersCoverage(): void {
+    gameState.getSelectedHeadquartersCoverage().forEach(coord => {
+        drawHex(coord, 'rgba(32, 174, 190, 0.28)', 'rgba(22, 126, 145, 0.7)', 1);
+    });
+}
+
 /**
  * Highlight valid moves
  */
@@ -678,6 +684,7 @@ function render(): void {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     drawMap();
+    drawHeadquartersCoverage();
     drawOwnershipDots();
     drawRivers();
     drawFrontlines();
