@@ -265,27 +265,15 @@ function drawMap(): void {
     hexMap.forEach((hex: Hex) => {
         const color = getTerrainColor(hex.terrain);
         drawHex(hex.coord, color);
+    });
 
+    hexMap.forEach((hex: Hex) => {
         if (hex.terrain === 'city') {
             const pixel = gameToCanvas(hex.coord);
-            const citySize = HEX_SIZE * 0.52;
-            const x = pixel.x;
-            const y = pixel.y;
-
             ctx.beginPath();
-            for (let i = 0; i < 6; i++) {
-                const angle = (Math.PI / 3) * (i + 0.5);
-                const hx = x + citySize * Math.cos(angle);
-                const hy = y + citySize * Math.sin(angle);
-                if (i === 0) ctx.moveTo(hx, hy);
-                else ctx.lineTo(hx, hy);
-            }
-            ctx.closePath();
-            ctx.fillStyle = '#8B5A2B';
+            ctx.arc(pixel.x, pixel.y, Math.max(2, HEX_SIZE * 4 / 18), 0, Math.PI * 2);
+            ctx.fillStyle = '#cc0000';
             ctx.fill();
-            ctx.strokeStyle = '#5C3A1F';
-            ctx.lineWidth = 1;
-            ctx.stroke();
         }
 
         // Draw city names
@@ -293,9 +281,9 @@ function drawMap(): void {
             const pixel = gameToCanvas(hex.coord);
             ctx.fillStyle = '#000000';
             ctx.font = `bold ${Math.max(10, Math.round(10 * HEX_SIZE / 28))}px Arial`;
-            ctx.textAlign = 'center';
+            ctx.textAlign = 'left';
             ctx.textBaseline = 'middle';
-            ctx.fillText(hex.name, pixel.x, pixel.y);
+            ctx.fillText(hex.name, pixel.x + Math.max(3, HEX_SIZE * 6 / 26), pixel.y);
         }
     });
 }
