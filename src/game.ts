@@ -216,6 +216,7 @@ export class GameState {
     selectedHex: AxialCoord | null = null;
     map: Map<string, Hex>;
     lastMoveCosts: Map<string, number> = new Map();
+    private lastMovePredecessors: Map<string, string> = new Map();
     // Map of attackerId -> targetUnitId for the current attack phase
     attacks: Map<string, string> = new Map();
     // Last combat resolution messages (UI reads this for debug display)
@@ -244,6 +245,17 @@ export class GameState {
     }
 
     private initializeUnits(): void {
+        const startingOwners = new Map<string, Player>();
+        for (const unitData of this.setupData.units) {
+            const key = hexKey(unitData.position);
+            const owner = unitData.owner === Player.AXIS ? Player.AXIS : Player.SOVIET;
+            const existingOwner = startingOwners.get(key);
+            if (existingOwner && existingOwner !== owner) {
+                throw new Error(`Opposing units cannot start in the same hex: ${key}`);
+            }
+            startingOwners.set(key, owner);
+        }
+
         this.setupData.units.forEach((unitData) => {
             const type = unitData.type === UnitType.ARMOR
                 ? UnitType.ARMOR
@@ -251,6 +263,8 @@ export class GameState {
                     ? UnitType.HEADQUARTERS
                     : UnitType.INFANTRY;
             const owner = unitData.owner === Player.AXIS ? Player.AXIS : Player.SOVIET;
+            const hex = this.map.get(hexKey(unitData.position));
+            if (hex) hex.owner = owner === Player.AXIS ? 'A' : 'S';
 
             this.addUnit({
                 name: unitData.name,
@@ -438,6 +452,37 @@ export class GameState {
         return hq.supplyPoints > 0 ? COMMAND_RANGE_WITH_SUPPLY : COMMAND_RANGE_WITHOUT_SUPPLY;
     }
 
+    private hasFriendlyCommandPath(unit: Unit, hq: Unit, range: number): boolean {
+        const owner = unit.owner === Player.AXIS ? 'A' : 'S';
+        const isFriendlyLand = (coord: AxialCoord): boolean => {
+            const hex = this.map.get(hexKey(coord));
+            return !!hex && hex.owner === owner && hex.terrain !== TerrainType.WATER;
+        };
+        if (!isFriendlyLand(unit.position) || !isFriendlyLand(hq.position)) return false;
+
+        const target = hexKey(hq.position);
+        const start = hexKey(unit.position);
+        const visited = new Set([start]);
+        const queue: Array<{ coord: AxialCoord; distance: number }> = [{ coord: unit.position, distance: 0 }];
+        const directions = [
+            { q: 1, r: 0 }, { q: -1, r: 0 }, { q: 0, r: 1 },
+            { q: 0, r: -1 }, { q: 1, r: -1 }, { q: -1, r: 1 },
+        ];
+        for (let index = 0; index < queue.length; index++) {
+            const current = queue[index];
+            if (hexKey(current.coord) === target) return true;
+            if (current.distance >= range) continue;
+            for (const direction of directions) {
+                const next = { q: current.coord.q + direction.q, r: current.coord.r + direction.r };
+                const key = hexKey(next);
+                if (visited.has(key) || !isFriendlyLand(next)) continue;
+                visited.add(key);
+                queue.push({ coord: next, distance: current.distance + 1 });
+            }
+        }
+        return false;
+    }
+
     getUnitCommandView(unit: Unit): UnitCommandView {
         const hq = this.getCommandHeadquarters(unit);
 
@@ -474,7 +519,7 @@ export class GameState {
 
         const commandRange = this.getCommandRangeForHQ(hq);
         const commandDistance = hexDistance(axialToCube(unit.position.q, unit.position.r), axialToCube(hq.position.q, hq.position.r));
-        const inCommandRange = commandDistance <= commandRange;
+        const inCommandRange = commandDistance <= commandRange && this.hasFriendlyCommandPath(unit, hq, commandRange);
         return {
             commandHqId: hq.id,
             commandHqName: hq.name ?? hq.id,
@@ -716,6 +761,7 @@ export class GameState {
         this.selectedUnitId = unitId;
         this.selectedHex = null;
         this.markUnitObserved(unitId);
+        this.lastMovePredecessors.clear();
         // Compute reachable tiles using movementCost from map
         const costs = this.computeReachableCosts(unit.position, this.getUnitMovementAllowance(unit), unit.owner, unit);
         this.lastMoveCosts = costs;
@@ -734,6 +780,7 @@ export class GameState {
         this.selectedUnitId = null;
         this.validMoves = [];
         this.lastMoveCosts = new Map();
+        this.lastMovePredecessors.clear();
     }
 
     hasUnitAttacked(unitId: string): boolean {
@@ -928,6 +975,16 @@ export class GameState {
             return false;
         }
 
+        const path: string[] = [];
+        const startKey = hexKey(unit.position);
+        let pathKey = targetKey;
+        while (pathKey !== startKey) {
+            path.push(pathKey);
+            const predecessor = this.lastMovePredecessors.get(pathKey);
+            if (!predecessor) return false;
+            pathKey = predecessor;
+        }
+
         const cost = this.lastMoveCosts.get(targetKey)!;
         const allowance = this.getUnitMovementAllowance(unit);
         const difficultMove = cost > allowance;
@@ -936,6 +993,10 @@ export class GameState {
         if (this.hasSupplyShortfall(unit, supplyCost)
             && (unit.readiness.preparedness < 10 || unit.readiness.cohesion < 5)) return false;
         this.consumeUnitSupply(unit, supplyCost);
+        for (const key of path.reverse()) {
+            const hex = this.map.get(key);
+            if (hex) hex.owner = unit.owner === Player.AXIS ? 'A' : 'S';
+        }
         unit.position = targetCoord;
         unit.movement = Math.max(0, unit.movement - cost);
         this.movementPhaseAllowances.set(unit.id, Math.max(0, remainingAllowance));
@@ -947,6 +1008,7 @@ export class GameState {
         unit.lastObservedTurn = this.turn;
         this.validMoves = [];
         this.lastMoveCosts = new Map();
+        this.lastMovePredecessors.clear();
         this.selectedUnitId = null;
 
         const msg: GameMessage = { type: 'movement', text: `Unit ${unit.id} moved to ${targetCoord.q},${targetCoord.r}`, data: { unitId: unit.id, to: targetCoord } };
@@ -976,13 +1038,14 @@ export class GameState {
 
         const startKey = hexKey(start);
         const costs = new Map<string, number>();
-        const pq: Array<{ key: string; coord: AxialCoord; cost: number }> = [{ key: startKey, coord: start, cost: 0 }];
+        const pq: Array<{ key: string; coord: AxialCoord; cost: number; predecessor?: string }> = [{ key: startKey, coord: start, cost: 0 }];
 
         while (pq.length > 0) {
             pq.sort((a, b) => a.cost - b.cost);
             const node = pq.shift()!;
             if (costs.has(node.key)) continue;
             costs.set(node.key, node.cost);
+            if (node.predecessor) this.lastMovePredecessors.set(node.key, node.predecessor);
 
             for (const d of dirs) {
                 const nc: AxialCoord = { q: node.coord.q + d.q, r: node.coord.r + d.r };
@@ -1005,7 +1068,7 @@ export class GameState {
                     && canEnter;
                 if (newCost > movement && !difficultMove) continue;
                 if (costs.has(nkey) && costs.get(nkey)! <= newCost) continue;
-                pq.push({ key: nkey, coord: nc, cost: newCost });
+                pq.push({ key: nkey, coord: nc, cost: newCost, predecessor: node.key });
             }
         }
 
@@ -1089,6 +1152,7 @@ export class GameState {
         }
 
         const removeUnitIds = new Set<string>();
+        const contestedTargets = new Set<string>();
         const advances: Array<{ attacker: Unit; targetCoord: AxialCoord; combatStrength: number }> = [];
         const messages: string[] = [];
 
@@ -1104,6 +1168,7 @@ export class GameState {
             const targetOwner = attackers[0].owner === Player.AXIS ? Player.SOVIET : Player.AXIS;
             const defenders = this.getUnitsAtHex(targetCoord).filter(unit => unit.owner === targetOwner);
             if (defenders.length === 0) continue;
+            contestedTargets.add(targetKey);
 
             defenders.forEach(defender => this.markUnitObserved(defender.id));
 
@@ -1165,6 +1230,11 @@ export class GameState {
             this.units.delete(id);
         }
 
+        for (const key of contestedTargets) {
+            const hex = this.map.get(key);
+            if (hex && this.getUnitsAtHex(hex.coord).length === 0) hex.owner = 'N';
+        }
+
         advances.sort((a, b) => b.combatStrength - a.combatStrength || a.attacker.id.localeCompare(b.attacker.id));
 
         for (const { attacker, targetCoord } of advances) {
@@ -1179,6 +1249,8 @@ export class GameState {
             this.consumeUnitSupply(attacker, supplyCost);
             this.applyMovementReadinessLoss(attacker, advanceCost);
             attacker.position = targetCoord;
+            const hex = this.map.get(hexKey(targetCoord));
+            if (hex) hex.owner = attacker.owner === Player.AXIS ? 'A' : 'S';
             attacker.movement -= advanceCost;
             this.movementPhaseAllowances.set(attacker.id, allowance - advanceCost);
         }

@@ -110,6 +110,349 @@ function commandedUnit(overrides: Partial<TestUnit> = {}): GameState {
     ]);
 }
 
+describe('Friendly C2 and supply path acceptance tests', () => {
+    function pathGame(coords: Array<{ q: number; r: number }>, unitPosition: { q: number; r: number }, hqSupply = 150): GameState {
+        const map = makeMap(...coords);
+        for (const hex of map.values()) hex.owner = 'A';
+        return new GameState(map, { units: [
+            makeUnit({ name: 'Axis HQ', type: UnitType.HEADQUARTERS, position: { q: 0, r: 0 }, supplyPoints: hqSupply }),
+            makeUnit({ name: 'Axis Corps', position: unitPosition, commandHqName: 'Axis HQ' }),
+        ] } as unknown as GameSetupData);
+    }
+
+    it('T8 <- setup constraint - rejects opposing units in the same starting hex', () => {
+        for (const owners of [[Player.AXIS, Player.SOVIET], [Player.SOVIET, Player.AXIS]]) {
+            const map = makeMap({ q: 0, r: 0 });
+            const units = owners.map(owner => makeUnit({ owner }));
+            expect(() => new GameState(map, { units } as unknown as GameSetupData)).toThrow(/opposing units.*0,0/i);
+            expect(map.get('0,0')!.owner).toBe('N');
+        }
+    });
+
+    it('T1 <- AC1 - makes occupied starting hexes friendly before checking C2 and supply', () => {
+        const map = makeMap({ q: 0, r: 0 }, { q: 1, r: 0 }, { q: 2, r: 0 });
+        map.get('0,0')!.owner = 'S';
+        map.get('1,0')!.owner = 'N';
+        map.get('2,0')!.owner = 'A';
+        const game = new GameState(map, { units: [
+            makeUnit({ name: 'Axis HQ', type: UnitType.HEADQUARTERS, position: { q: 0, r: 0 } }),
+            makeUnit({ name: 'Axis Corps', position: { q: 1, r: 0 } }),
+            makeUnit({ name: 'Soviet Corps', owner: Player.SOVIET, position: { q: 2, r: 0 } }),
+        ] } as unknown as GameSetupData);
+        expect(map.get('0,0')!.owner).toBe('A');
+        expect(map.get('1,0')!.owner).toBe('A');
+        expect(map.get('2,0')!.owner).toBe('S');
+        expect(game.getUnitCommandView(unitNamed(game, 'Axis Corps')).inCommandRange).toBe(true);
+        expect(unitNamed(game, 'Axis HQ').supplyPoints).toBe(146.5);
+    });
+
+    it.each([
+        { name: 'enemy', owner: 'S' as const, terrain: TerrainType.CLEAR },
+        { name: 'neutral', owner: 'N' as const, terrain: TerrainType.CLEAR },
+        { name: 'friendly water', owner: 'A' as const, terrain: TerrainType.WATER },
+    ])('T2 <- AC1/AC3 - blocks a $name hex and uses carried Resources', ({ owner, terrain }) => {
+        const map = makeMap({ q: 0, r: 0 }, { q: 1, r: 0 }, { q: 2, r: 0 });
+        const middle = map.get('1,0')!;
+        middle.owner = owner;
+        middle.terrain = terrain;
+        const game = new GameState(map, { units: [
+            makeUnit({ name: 'Axis HQ', type: UnitType.HEADQUARTERS, position: { q: 0, r: 0 } }),
+            makeUnit({ name: 'Axis Corps', position: { q: 2, r: 0 }, commandHqName: 'Axis HQ' }),
+        ] } as unknown as GameSetupData);
+        const corps = unitNamed(game, 'Axis Corps');
+        expect(game.getUnitCommandView(corps).inCommandRange).toBe(false);
+        expect(game.getUnitIntelView(corps.id, Player.AXIS)?.exactCommandControl).toBe(75);
+        expect(corps.readiness.resources).toBe(75);
+        expect(unitNamed(game, 'Axis HQ').supplyPoints).toBe(150);
+    });
+
+    it('T3 <- AC1/AC2 - finds a friendly detour within range', () => {
+        const game = pathGame([
+            { q: 0, r: 0 }, { q: 1, r: 0 }, { q: 2, r: 0 }, { q: 0, r: 1 }, { q: 1, r: 1 },
+        ], { q: 2, r: 0 });
+        game.map.get('1,0')!.owner = 'S';
+        expect(game.getUnitCommandView(unitNamed(game, 'Axis Corps')).inCommandRange).toBe(true);
+    });
+
+    it('T4 <- AC2 - accepts paths at the HQ range and rejects longer detours', () => {
+        const four = pathGame([
+            { q: 0, r: 0 }, { q: 0, r: 1 }, { q: 1, r: 1 }, { q: 2, r: 1 }, { q: 3, r: 0 },
+        ], { q: 3, r: 0 });
+        expect(four.getUnitCommandView(unitNamed(four, 'Axis Corps')).inCommandRange).toBe(true);
+        const five = pathGame([
+            { q: 0, r: 0 }, { q: 0, r: 1 }, { q: 0, r: 2 }, { q: 1, r: 2 }, { q: 2, r: 1 }, { q: 2, r: 0 },
+        ], { q: 2, r: 0 });
+        expect(five.getUnitCommandView(unitNamed(five, 'Axis Corps')).inCommandRange).toBe(false);
+        const two = pathGame([{ q: 0, r: 0 }, { q: 1, r: 0 }, { q: 2, r: 0 }], { q: 2, r: 0 }, 0);
+        expect(two.getUnitCommandView(unitNamed(two, 'Axis Corps')).inCommandRange).toBe(true);
+        const three = pathGame([{ q: 0, r: 0 }, { q: 1, r: 0 }, { q: 2, r: 0 }, { q: 3, r: 0 }], { q: 3, r: 0 }, 0);
+        expect(three.getUnitCommandView(unitNamed(three, 'Axis Corps')).inCommandRange).toBe(false);
+    });
+
+    it('T5 <- AC1 - requires friendly land at both endpoints', () => {
+        const game = pathGame([{ q: 0, r: 0 }, { q: 1, r: 0 }], { q: 1, r: 0 });
+        const corps = unitNamed(game, 'Axis Corps');
+        const hqHex = game.map.get('0,0')!;
+        const unitHex = game.map.get('1,0')!;
+        for (const hex of [hqHex, unitHex]) {
+            hex.owner = 'N';
+            expect(game.getUnitCommandView(corps).inCommandRange).toBe(false);
+            hex.owner = 'A';
+            hex.terrain = TerrainType.WATER;
+            expect(game.getUnitCommandView(corps).inCommandRange).toBe(false);
+            hex.terrain = TerrainType.CLEAR;
+        }
+    });
+
+    it('T6 <- AC4 - restores access only at the next owner phase after capturing a path', () => {
+        const map = makeMap({ q: 0, r: 0 }, { q: 1, r: 0 }, { q: 2, r: 0 });
+        map.get('1,0')!.owner = 'S';
+        const game = new GameState(map, { units: [
+            makeUnit({ name: 'Axis HQ', type: UnitType.HEADQUARTERS, position: { q: 0, r: 0 } }),
+            makeUnit({ name: 'Axis Corps', position: { q: 2, r: 0 } }),
+        ] } as unknown as GameSetupData);
+        const corps = unitNamed(game, 'Axis Corps');
+        const hq = unitNamed(game, 'Axis HQ');
+        expect(game.getUnitIntelView(corps.id, Player.AXIS)?.command.inCommandRange).toBe(false);
+        expect(game.selectUnit(corps.id)).toBe(true);
+        expect(game.moveUnit({ q: 1, r: 0 })).toBe(true);
+        expect(map.get('1,0')!.owner).toBe('A');
+        expect(hq.supplyPoints).toBe(150);
+        expect(game.getUnitIntelView(corps.id, Player.AXIS)?.command.inCommandRange).toBe(false);
+        game.advancePhase();
+        expect(game.getUnitIntelView(corps.id, Player.AXIS)?.command.inCommandRange).toBe(true);
+        expect(corps.readiness.resources).toBe(100);
+        expect(hq.supplyPoints).toBeLessThan(150);
+    });
+
+    it('T7 <- AC5 - leaves HQ-to-parent C2 inheritance unchanged across hostile hexes', () => {
+        const map = makeMap({ q: 0, r: 0 }, { q: 1, r: 0 }, { q: 2, r: 0 }, { q: 3, r: 0 }, { q: 4, r: 0 }, { q: 5, r: 0 });
+        map.get('1,0')!.owner = 'S';
+        map.get('2,0')!.owner = 'S';
+        map.get('3,0')!.owner = 'S';
+        const game = new GameState(map, { units: [
+            makeUnit({ name: 'Army Group', type: UnitType.HEADQUARTERS, position: { q: 0, r: 0 }, commandControl: 90 }),
+            makeUnit({ name: 'Army HQ', type: UnitType.HEADQUARTERS, position: { q: 4, r: 0 }, parentHqName: 'Army Group', commandControl: 60 }),
+            makeUnit({ name: 'Corps', position: { q: 5, r: 0 }, commandHqName: 'Army HQ', commandControl: 50 }),
+        ] } as unknown as GameSetupData);
+        expect(game.getUnitCommandControl(unitNamed(game, 'Army HQ'))).toBe(75);
+        expect(game.getUnitCommandControl(unitNamed(game, 'Corps'))).toBe(63);
+    });
+
+    it('T9 <- AC1/AC3/AC4 - keeps Soviet phase access until a newly blocked path is checked', () => {
+        const map = makeMap({ q: 0, r: 0 }, { q: 1, r: 0 }, { q: 2, r: 0 }, { q: 3, r: 0 });
+        for (const hex of map.values()) hex.owner = 'S';
+        const game = new GameState(map, { units: [
+            makeUnit({ name: 'Soviet HQ', owner: Player.SOVIET, type: UnitType.HEADQUARTERS, position: { q: 0, r: 0 } }),
+            makeUnit({ name: 'Soviet Corps', owner: Player.SOVIET, position: { q: 2, r: 0 }, commandHqName: 'Soviet HQ' }),
+        ] } as unknown as GameSetupData);
+        const corps = unitNamed(game, 'Soviet Corps');
+        const hq = unitNamed(game, 'Soviet HQ');
+        game.advancePhase();
+        game.advancePhase();
+        expect(game.getUnitIntelView(corps.id, Player.SOVIET)?.command.inCommandRange).toBe(true);
+        expect(hq.supplyPoints).toBe(146.5);
+
+        map.get('1,0')!.owner = 'A';
+        expect(game.getUnitCommandView(corps).inCommandRange).toBe(false);
+        expect(game.getUnitIntelView(corps.id, Player.SOVIET)?.command.inCommandRange).toBe(true);
+        expect(game.selectUnit(corps.id)).toBe(true);
+        expect(game.moveUnit({ q: 3, r: 0 })).toBe(true);
+        expect(corps.readiness.resources).toBe(100);
+        expect(hq.supplyPoints).toBeCloseTo(146.5 - 3.5 / 6);
+        game.advancePhase();
+        expect(game.getUnitIntelView(corps.id, Player.SOVIET)?.command.inCommandRange).toBe(false);
+        expect(game.getUnitIntelView(corps.id, Player.SOVIET)?.exactCommandControl).toBe(75);
+    });
+
+    it('T10 <- AC1 - permits a friendly unit and its HQ on the same starting hex', () => {
+        const map = makeMap({ q: 0, r: 0 });
+        const game = new GameState(map, { units: [
+            makeUnit({ name: 'Axis HQ', type: UnitType.HEADQUARTERS }),
+            makeUnit({ name: 'Axis Corps' }),
+        ] } as unknown as GameSetupData);
+        const corps = unitNamed(game, 'Axis Corps');
+        expect(map.get('0,0')!.owner).toBe('A');
+        expect(game.getUnitCommandView(corps).inCommandRange).toBe(true);
+        expect(unitNamed(game, 'Axis HQ').supplyPoints).toBe(146.5);
+    });
+});
+
+describe('Hex ownership acceptance tests', () => {
+    it('T1 <- AC1/AC2 - captures traversed and destination hexes using one deterministic cheapest route', () => {
+        function executeMove() {
+            const start = { q: 0, r: 0 };
+            const east = { q: 1, r: 0 };
+            const south = { q: 0, r: 1 };
+            const destination = { q: 1, r: 1 };
+            const map = makeMap(start, east, south, destination);
+            map.get(hexKey(start))!.owner = 'A';
+            map.get(hexKey(east))!.owner = 'S';
+            map.get(hexKey(south))!.owner = 'S';
+            map.get(hexKey(destination))!.owner = 'N';
+            const game = new GameState(map, { units: [makeUnit()] } as unknown as GameSetupData);
+            const unit = unitNamed(game, 'Test Corps');
+
+            expect(game.selectUnit(unit.id)).toBe(true);
+            expect(game.moveUnit(destination)).toBe(true);
+            expect(map.get(hexKey(destination))!.owner).toBe('A');
+            expect(map.get(hexKey(start))!.owner).toBe('A');
+            return [map.get(hexKey(east))!.owner, map.get(hexKey(south))!.owner];
+        }
+
+        const first = executeMove();
+        expect(first.filter(owner => owner === 'A')).toHaveLength(1);
+        expect(first.filter(owner => owner === 'S')).toHaveLength(1);
+        expect(executeMove()).toEqual(first);
+    });
+
+    it('T2 <- AC1/AC2 - lets successive clicks select a route and captures for the Soviet side', () => {
+        const start = { q: 0, r: 0 };
+        const chosen = { q: 0, r: 1 };
+        const destination = { q: 1, r: 1 };
+        const other = { q: 1, r: 0 };
+        const map = makeMap(start, chosen, destination, other);
+        for (const hex of map.values()) hex.owner = 'A';
+        const game = new GameState(map, { units: [makeUnit({ owner: Player.SOVIET })] } as unknown as GameSetupData);
+        game.advancePhase();
+        game.advancePhase();
+        const unit = unitNamed(game, 'Test Corps');
+
+        expect(game.selectUnit(unit.id)).toBe(true);
+        expect(game.moveUnit(chosen)).toBe(true);
+        expect(map.get(hexKey(chosen))!.owner).toBe('S');
+        expect(game.selectUnit(unit.id)).toBe(true);
+        expect(game.moveUnit(destination)).toBe(true);
+        expect(map.get(hexKey(destination))!.owner).toBe('S');
+        expect(map.get(hexKey(other))!.owner).toBe('A');
+        expect(map.get(hexKey(start))!.owner).toBe('S');
+    });
+
+    it('T7 <- AC2 - captures only the cheaper route when alternatives have different costs', () => {
+        const start = { q: 0, r: 0 };
+        const expensive = { q: 1, r: 0 };
+        const cheap = { q: 0, r: 1 };
+        const destination = { q: 1, r: 1 };
+        const map = makeMap(start, expensive, cheap, destination);
+        map.get(hexKey(expensive))!.movementCost = 3;
+        for (const hex of map.values()) hex.owner = 'S';
+        const game = new GameState(map, { units: [makeUnit()] } as unknown as GameSetupData);
+        expect(game.selectUnit(unitNamed(game, 'Test Corps').id)).toBe(true);
+        expect(game.moveUnit(destination)).toBe(true);
+        expect(map.get(hexKey(cheap))!.owner).toBe('A');
+        expect(map.get(hexKey(expensive))!.owner).toBe('S');
+        expect(map.get(hexKey(destination))!.owner).toBe('A');
+        expect(map.get(hexKey(start))!.owner).toBe('A');
+    });
+
+    it('T8 <- AC1 - captures a full friendly hex while passing through it', () => {
+        const start = { q: 0, r: 0 };
+        const full = { q: 1, r: 0 };
+        const destination = { q: 2, r: 0 };
+        const map = makeMap(start, full, destination);
+        map.get(hexKey(full))!.owner = 'S';
+        const game = new GameState(map, { units: [
+            makeUnit({ name: 'Moving Corps' }),
+            makeUnit({ name: 'Friendly 1', position: full }),
+            makeUnit({ name: 'Friendly 2', position: full }),
+        ] } as unknown as GameSetupData);
+        expect(game.selectUnit(unitNamed(game, 'Moving Corps').id)).toBe(true);
+        expect(game.moveUnit(destination)).toBe(true);
+        expect(map.get(hexKey(full))!.owner).toBe('A');
+        expect(map.get(hexKey(destination))!.owner).toBe('A');
+    });
+
+    it('T3 <- AC1 - leaves ownership unchanged when movement is blocked', () => {
+        const start = { q: 0, r: 0 };
+        const destination = { q: 1, r: 0 };
+        const map = makeMap(start, destination);
+        map.get(hexKey(destination))!.terrain = TerrainType.WATER;
+        map.get(hexKey(destination))!.owner = 'S';
+        const game = new GameState(map, { units: [makeUnit()] } as unknown as GameSetupData);
+        expect(game.selectUnit(unitNamed(game, 'Test Corps').id)).toBe(true);
+        expect(game.moveUnit(destination)).toBe(false);
+        expect(map.get(hexKey(destination))!.owner).toBe('S');
+    });
+
+    it('T4 <- AC3 - neutralizes a vacated target without an advance until a unit enters', () => {
+        const target = { q: 1, r: 0 };
+        const map = makeMap({ q: 0, r: 0 }, target, { q: 2, r: 0 });
+        map.get(hexKey(target))!.owner = 'S';
+        const game = new GameState(map, { units: [
+            makeUnit({ name: 'Attacker', strength: 80, movement: 0 }),
+            makeUnit({ name: 'Defender', owner: Player.SOVIET, position: target, strength: 10 }),
+            makeUnit({ name: 'Second Soviet', owner: Player.SOVIET, position: { q: 2, r: 0 }, strength: 10 }),
+        ] } as unknown as GameSetupData);
+        const attacker = unitNamed(game, 'Attacker');
+        const defender = unitNamed(game, 'Defender');
+        game.advancePhase();
+        expect(game.recordAttack(attacker.id, defender.id)).toBe(true);
+        game.advancePhase();
+        expect(game.units.has(defender.id)).toBe(false);
+        expect(attacker.position).toEqual({ q: 0, r: 0 });
+        expect(map.get(hexKey(target))!.owner).toBe('N');
+
+        expect(game.selectUnit(unitNamed(game, 'Second Soviet').id)).toBe(true);
+        expect(game.moveUnit(target)).toBe(true);
+        expect(map.get(hexKey(target))!.owner).toBe('S');
+    });
+
+    it('T5 <- AC3 - gives a vacated target to an attacker that advances', () => {
+        const target = { q: 1, r: 0 };
+        const map = makeMap({ q: 0, r: 0 }, target);
+        map.get(hexKey(target))!.owner = 'S';
+        const game = new GameState(map, { units: [
+            makeUnit({ name: 'Attacker', strength: 80 }),
+            makeUnit({ name: 'Defender', owner: Player.SOVIET, position: target, strength: 10 }),
+        ] } as unknown as GameSetupData);
+        const attacker = unitNamed(game, 'Attacker');
+        game.advancePhase();
+        expect(game.recordAttack(attacker.id, unitNamed(game, 'Defender').id)).toBe(true);
+        game.advancePhase();
+        expect(attacker.position).toEqual(target);
+        expect(map.get(hexKey(target))!.owner).toBe('A');
+    });
+
+    it('T6 <- AC4 - preserves ownership when defenders remain after a failed or tied attack', () => {
+        for (const attackerStrength of [10, 40]) {
+            const target = { q: 1, r: 0 };
+            const map = makeMap({ q: -1, r: 0 }, { q: 0, r: 0 }, target, { q: 2, r: 0 });
+            map.get(hexKey(target))!.owner = 'S';
+            const game = new GameState(map, { units: [
+                makeUnit({ name: 'Axis HQ', type: UnitType.HEADQUARTERS, position: { q: -1, r: 0 } }),
+                makeUnit({ name: 'Attacker', strength: attackerStrength }),
+                makeUnit({ name: 'Defender', owner: Player.SOVIET, position: target }),
+                makeUnit({ name: 'Soviet HQ', owner: Player.SOVIET, type: UnitType.HEADQUARTERS, position: { q: 2, r: 0 } }),
+            ] } as unknown as GameSetupData);
+            const defender = unitNamed(game, 'Defender');
+            game.advancePhase();
+            expect(game.recordAttack(unitNamed(game, 'Attacker').id, defender.id)).toBe(true);
+            const [message] = game.advancePhase();
+            expect(message).toContain(attackerStrength === 40 ? 'No result' : 'eliminated');
+            expect(game.units.has(defender.id)).toBe(true);
+            expect(map.get(hexKey(target))!.owner).toBe('S');
+        }
+    });
+
+    it('T9 <- AC3 - neutralizes the target if both sides are eliminated by shortfalls', () => {
+        const target = { q: 1, r: 0 };
+        const map = makeMap({ q: 0, r: 0 }, target);
+        map.get(hexKey(target))!.owner = 'S';
+        const game = new GameState(map, { units: [
+            makeUnit({ name: 'Attacker', readiness: { preparedness: 9, resources: 100, cohesion: 20 } }),
+            makeUnit({ name: 'Defender', owner: Player.SOVIET, position: target, readiness: { preparedness: 9, resources: 0, cohesion: 20 } }),
+        ] } as unknown as GameSetupData);
+        const attacker = unitNamed(game, 'Attacker');
+        const defender = unitNamed(game, 'Defender');
+        game.advancePhase();
+        expect(game.recordAttack(attacker.id, defender.id)).toBe(true);
+        game.advancePhase();
+        expect(game.units.has(attacker.id)).toBe(false);
+        expect(game.units.has(defender.id)).toBe(false);
+        expect(map.get(hexKey(target))!.owner).toBe('N');
+    });
+});
+
 describe('Gateway 3 - combat model acceptance tests', () => {
     describe('T1.1/T1.2 <- AC1.1/AC1.2 - strength migration', () => {
         it('keeps every setup strength within 10-80', () => {
@@ -344,8 +687,10 @@ describe('Gateway 3 - combat model acceptance tests', () => {
         it('T3.10 <- AC3.10 - refreshes the Readiness band at the next movement phase', () => {
             const firstStep = { q: 1, r: 0 };
             const secondStep = { q: 2, r: 0 };
+            const map = makeMap({ q: -4, r: 0 }, { q: -3, r: 0 }, { q: -2, r: 0 }, { q: -1, r: 0 }, { q: 0, r: 0 }, firstStep, secondStep, { q: 5, r: 0 });
+            for (const q of [-3, -2, -1]) map.get(hexKey({ q, r: 0 }))!.owner = 'A';
             const game = new GameState(
-                makeMap({ q: -4, r: 0 }, { q: 0, r: 0 }, firstStep, secondStep, { q: 5, r: 0 }),
+                map,
                 { units: [
                     makeUnit({ name: 'Axis HQ', type: UnitType.HEADQUARTERS, hqSymbol: 'A', position: { q: -4, r: 0 }, movement: 3, maxMovement: 3, supplyPoints: 3.5 }),
                     makeUnit({ name: 'Axis Corps', position: { q: 0, r: 0 }, commandHqName: 'Axis HQ', movement: 24, maxMovement: 24, readiness: { preparedness: 12, resources: 40, cohesion: 11 } }),
@@ -721,8 +1066,10 @@ describe('Gateway 3 - combat model acceptance tests', () => {
 describe('Gateway 5 - Supply rules acceptance tests', () => {
     function supplyState(units: TestUnit[]): GameState {
         const line = Array.from({ length: 15 }, (_, index) => ({ q: index - 5, r: 0 }));
+        const map = makeMap(...line, ...units.map(unit => unit.position));
+        for (const hex of map.values()) hex.owner = 'A';
         return new GameState(
-            makeMap(...line, ...units.map(unit => unit.position)),
+            map,
             { units } as unknown as GameSetupData,
         );
     }

@@ -19,6 +19,11 @@ Each MP spent reduces Preparedness and Cohesion equally. At movement-phase start
 
 **One difficult hex:** As its first ordinary move of its turn, a unit with positive raw maximum movement may enter one adjacent, otherwise legal land hex even if the terrain and river cost exceeds its effective MP allowance. This consumes all its remaining movement. In addition to normal movement Readiness loss, it loses 5 Preparedness, or 10 Preparedness if its effective allowance was zero, to a minimum of zero. Calculate normal Readiness loss and Supply cost using the full terrain-plus-river cost, even when it exceeds the allowance. The exception cannot bypass stacking or enemy occupancy, cannot be used after another move, and does not apply to a post-combat advance. Units whose raw maximum movement is zero cannot use it.
 
+## Hex ownership
+A unit immediately takes ownership of every enemy or unowned hex it enters, including hexes it passes through and its destination. A multi-hex move follows one deterministic lowest-cost route; selecting one hex at a time lets the player choose the route. At scenario start, each occupied hex becomes friendly-owned before Supply and C2 are checked. A setup with opposing units in the same starting hex is rejected.
+
+If combat leaves the target hex vacant and no attacker advances into it, its ownership becomes none. An attacker that advances takes ownership; a later unit from either side can also take an unowned hex by entering it. A failed or tied attack that leaves defenders in place does not change ownership.
+
 ## Stacking
 A major unit is any corps-sized or army-sized formation on the map, such as infantry corps, armored corps, or headquarters. A support element may count as a non-combat unit for stacking purposes.
 
@@ -73,7 +78,9 @@ A player will allocate air force on the map, choosing one or several hexes actin
 ## Supply
 **Resources and HQ supply:** A non-HQ unit's Resources component is its carried supply, expressed from 0 to 100%; there is no separate carried-supply value. The 100% reserve corresponds to 14 HQ Supply points. It covers one two-week turn of standing needs, full non-motorized raw movement and one defense; an attack has a separate cost. HQs have a 150-point distribution pool by default, do not carry personal Supply, and pay no activity costs.
 
-At the start of each owner's movement and combat phases, units check their assigned HQ's C2 range: 4 hexes while the HQ pool is nonempty, 2 when empty. Units in range draw from that HQ first, then from their own Resources if necessary; otherwise they use their own Resources. Access is fixed for the phase, including when a unit moves into or out of range. At each check, eligible units are refilled toward 100% from their HQ's remaining pool. Standing costs are paid before movement-phase refills. For both standing costs and refills, lower Resources have priority; unit ID breaks ties.
+At the start of each owner's movement and combat phases, units check their assigned HQ's C2 range: 4 hexes while the HQ pool is nonempty, 2 when empty. C2 and HQ Supply require a continuous path of friendly-owned land hexes between the unit and HQ, including both endpoints. Water, neutral and enemy-owned hexes cannot be part of the path. The path may detour, but its length in hex steps must not exceed the HQ's range. HQ-to-parent C2 inheritance is unchanged by this path rule.
+
+Units with a valid path draw from their HQ first, then from their own Resources if necessary; otherwise they use their own Resources and receive the existing out-of-command effects. Access is fixed for the phase, including when a unit moves or ownership changes. At each check, eligible units are refilled toward 100% from their HQ's remaining pool. Standing costs are paid before movement-phase refills. For both standing costs and refills, lower Resources have priority; unit ID breaks ties.
 
 **Activity costs:** Standing needs cost 25% of a full reserve once per owner's turn; attacking costs 100% and defending costs 50% per battle. Movement costs `25% * MP spent / raw maxMovement * (1 + motorization)`. Motorization ranges from 0 to 1 and increases movement cost above 25% for full raw movement; partial movement is proportional.
 

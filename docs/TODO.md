@@ -5,7 +5,7 @@
 - [ ] Add UI lists of units that have moved and units that have not yet moved.
 - [ ] Add an expandable UI list of destroyed units.
 - [ ] Add an expandable UI list of units in the game, showing M/S/prep/supply/cohesion.
-- [ ] Implement hex-ownership changes.
+- [x] Implement hex-ownership changes for movement, combat advances, and vacated targets.
 - [ ] When an HQ is selected, highlight it, shade its C2 range, and highlight its directly subordinate units with a frame.
 - [ ] When a unit is selected, highlight it and its HQ.
 - [ ] Consider reviewing the stacking rules.
@@ -40,9 +40,10 @@
 - [ ] Extend low Command-Control order execution from deterministic movement reduction to delayed, partial, failed, or mistaken orders after a suitable queued-order model exists.
 - [ ] Split aggregate Readiness resources into ammunition, water, food, and fuel when those logistics systems are ready to model them separately.
 - [x] Implement the supply and recovery design in `Rules.md`, including phase snapshots, HQ and Resources accounting, shortfall penalties and recovery.
+- [x] Require a friendly-owned land path within C2 range between units and their assigned HQs for C2 and HQ Supply. Claim occupied starting hexes and reject opposing units in the same starting hex.
 - [ ] Add a UI warning before a movement order would incur a supply shortfall.
 - [x] Add per-unit Supply and HQ distribution (superseded by the Resources-based model above).
-- [ ] Add the strategic master pool, production-based HQ replenishment, cutoff/network tracing, and partial-turn handling. HQs are currently treated as connected and refill to capacity after combat.
+- [ ] Add the strategic master pool, production-based HQ replenishment, strategic cutoff/network tracing, and partial-turn handling. Local unit-to-HQ paths are implemented; HQs are currently treated as strategically connected and refill to capacity after combat.
 - [x] Assign per-formation motorization values and movement allowances for all 111 counters in the AGC scenario, assessed by organization and equipment rather than unit type alone. See [OOB_UNIT_ASSESSMENTS_1941.md](OOB_UNIT_ASSESSMENTS_1941.md) for per-unit ratings, evidence, and confidence.
 - [x] Use **two calendar weeks per turn** as the working movement-time scale. The AGC scenario uses 10 MP for HQs and foot-heavy corps, 18-22 MP for mixed motorized corps based on subordinate division composition, 26 MP for Panzer-heavy corps, and 22 MP for mounted cavalry.
 - [x] Make movement expenditure reduce Readiness non-linearly. At movement-phase start, Readiness 0-20 and 80-100 lose 0.0625 points per MP, while 21-79 loses 0.1875 points per MP. Preparedness and Cohesion decrease equally; Resources track Supply costs. The band and effective MP are fixed for the phase.
@@ -50,7 +51,7 @@
 
 ## Current verified state
 
-- The combat model tests cover strength migration, three-component Readiness, Command-Control modifiers, movement, Supply, intelligence ranges, Army/Army-Group C2 inheritance, and existing combat outcomes; `npm test` passes all 81 tests.
+- The combat model tests cover strength migration, three-component Readiness, Command-Control modifiers, movement, Supply, friendly C2 paths, hex ownership, intelligence ranges, Army/Army-Group C2 inheritance, and existing combat outcomes; `npm test` passes all 102 tests.
 - Vite is upgraded to 8.4.1; `npm audit` reports 0 vulnerabilities; `npm run build` passes.
 - `node scripts/river_tool.mjs validate` reports every stored river as one continuous corner-connected chain.
 - The Dniester and Southern Bug have their requested Black Sea endpoints; the Dnieper currently ends at its upper Black Sea/estuary side:
