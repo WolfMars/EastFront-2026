@@ -911,11 +911,11 @@ export class GameState {
         switch (hex.terrain) {
             case TerrainType.WATER:
                 return 0;
-            case TerrainType.FOREST:
             case TerrainType.MOUNTAIN:
             case TerrainType.MARSHLAND:
                 return 1;
             case TerrainType.CITY:
+            case TerrainType.FOREST:
                 return 2;
             default:
                 return 2;
@@ -931,12 +931,6 @@ export class GameState {
         const totalUnits = occupants.length + 1;
         const limit = this.getStackingLimitForHex(coord);
         if (totalUnits > limit) return false;
-
-        if (hex.terrain === TerrainType.CITY) {
-            const combatUnits = occupants.filter(unit => unit.type !== UnitType.HEADQUARTERS).length + (incomingUnit.type !== UnitType.HEADQUARTERS ? 1 : 0);
-            const hasHq = occupants.some(unit => unit.type === UnitType.HEADQUARTERS) || incomingUnit.type === UnitType.HEADQUARTERS;
-            if (combatUnits > 1 && !hasHq) return false;
-        }
 
         return true;
     }
@@ -957,14 +951,6 @@ export class GameState {
         const occupants = this.getUnitsAtHex(coord).filter(unit => unit.id !== movingUnit.id);
         if (occupants.length !== this.getStackingLimitForHex(coord)) return false;
         if (occupants.some(unit => unit.owner !== movingUnit.owner)) return false;
-
-        if (hex.terrain === TerrainType.CITY) {
-            const combatUnits = occupants.filter(unit => unit.type !== UnitType.HEADQUARTERS).length
-                + (movingUnit.type !== UnitType.HEADQUARTERS ? 1 : 0);
-            const hasHq = occupants.some(unit => unit.type === UnitType.HEADQUARTERS)
-                || movingUnit.type === UnitType.HEADQUARTERS;
-            if (combatUnits > 1 && !hasHq) return false;
-        }
 
         return true;
     }

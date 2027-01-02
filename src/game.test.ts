@@ -680,6 +680,58 @@ describe('Gateway 3 - combat model acceptance tests', () => {
             expect(mover.position).toEqual(destination);
         });
 
+        it('T3.11 <- AC1/AC2 - allows two combat units in a city but not a third', () => {
+            const start = { q: 0, r: 0 };
+            const city = { q: 1, r: 0 };
+            const other = { q: 2, r: 0 };
+            const map = makeMap(start, city, other);
+            map.get(hexKey(city))!.terrain = TerrainType.CITY;
+            const game = new GameState(map, { units: [
+                makeUnit({ name: 'Moving Corps', position: start }),
+                makeUnit({ name: 'City Corps', position: city }),
+                makeUnit({ name: 'Third Corps', position: other }),
+            ] } as unknown as GameSetupData);
+
+            expect(game.selectUnit(unitNamed(game, 'Moving Corps').id)).toBe(true);
+            expect(game.moveUnit(city)).toBe(true);
+            expect(game.getUnitsAtHex(city)).toHaveLength(2);
+            expect(game.selectUnit(unitNamed(game, 'Third Corps').id)).toBe(true);
+            expect(game.moveUnit(city)).toBe(false);
+            expect(game.getUnitsAtHex(city)).toHaveLength(2);
+        });
+
+        it('T3.12 <- AC2 - allows passage through a city containing two friendly combat units', () => {
+            const start = { q: 0, r: 0 };
+            const city = { q: 1, r: 0 };
+            const destination = { q: 2, r: 0 };
+            const map = makeMap(start, city, destination);
+            map.get(hexKey(city))!.terrain = TerrainType.CITY;
+            const game = new GameState(map, { units: [
+                makeUnit({ name: 'Moving Corps', position: start }),
+                makeUnit({ name: 'City Corps 1', position: city }),
+                makeUnit({ name: 'City Corps 2', position: city }),
+            ] } as unknown as GameSetupData);
+
+            expect(game.selectUnit(unitNamed(game, 'Moving Corps').id)).toBe(true);
+            expect(game.moveUnit(city)).toBe(false);
+            expect(game.moveUnit(destination)).toBe(true);
+            expect(game.getUnitsAtHex(city)).toHaveLength(2);
+        });
+
+        it('T3.13 <- AC2 - does not allow entry into an enemy-occupied city', () => {
+            const city = { q: 1, r: 0 };
+            const map = makeMap({ q: 0, r: 0 }, city);
+            map.get(hexKey(city))!.terrain = TerrainType.CITY;
+            const game = new GameState(map, { units: [
+                makeUnit({ name: 'Moving Corps' }),
+                makeUnit({ name: 'Enemy Corps', owner: Player.SOVIET, position: city }),
+            ] } as unknown as GameSetupData);
+
+            expect(game.selectUnit(unitNamed(game, 'Moving Corps').id)).toBe(true);
+            expect(game.moveUnit(city)).toBe(false);
+            expect(unitNamed(game, 'Enemy Corps').position).toEqual(city);
+        });
+
         it('T3.7 <- AC3.7 - applies movement Readiness loss rates from the phase-start band', () => {
             const cases = [
                 { startingReadiness: 20, loss: 0.25 },
@@ -1097,7 +1149,7 @@ describe('Gateway 3 - combat model acceptance tests', () => {
             expect(weak.position).toEqual({ q: 0, r: 0 });
         });
 
-        it('applies city combat stacking when a winning attacker advances', () => {
+        it('T5.11 <- AC3 - allows two winning combat units to advance into a city', () => {
             const game = makeState([
                 makeUnit({ name: 'Weak Corps', position: { q: 0, r: 0 }, strength: 20, movement: 6, maxMovement: 6 }),
                 makeUnit({ name: 'Strong Corps', position: { q: -1, r: 0 }, strength: 40, movement: 6, maxMovement: 6 }),
@@ -1117,7 +1169,7 @@ describe('Gateway 3 - combat model acceptance tests', () => {
 
             expect(game.units.has(target.id)).toBe(false);
             expect(strong.position).toEqual({ q: 1, r: 0 });
-            expect(weak.position).toEqual({ q: 0, r: 0 });
+            expect(weak.position).toEqual({ q: 1, r: 0 });
         });
 
         it('allows a winning HQ and combat unit to advance together into a city', () => {

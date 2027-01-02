@@ -27,9 +27,9 @@ If combat leaves the target hex vacant and no attacker advances into it, its own
 ## Stacking
 A major unit is any corps-sized or army-sized formation on the map, such as infantry corps, armored corps, or headquarters. A support element may count as a non-combat unit for stacking purposes.
 
-- A hex may contain up to 2 major units in clear terrain.
-- In forest, mountain, or marsh terrain, a hex may contain only 1 major unit.
-- In cities, a hex may contain 2 total units, but only 1 combat unit unless one is an HQ or support element.
+- A hex may contain up to 2 major units in clear and forest terrain.
+- In mountain, or marsh terrain, a hex may contain only 1 major unit.
+- In cities, a hex may contain up to 2 friendly units, including two combat units.
 - Units may not stack in water hexes.
 - A unit may pass through a full friendly hex, but may not end movement there. Enemy-occupied hexes remain impassable.
 
